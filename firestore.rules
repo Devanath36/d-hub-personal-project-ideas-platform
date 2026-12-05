@@ -1,0 +1,672 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerResource() {
+      return isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    function isPrimaryAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'devanathdevanath36@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidStringArray(arr, maxItems, maxItemLen) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= maxItemLen));
+    }
+
+    function isValidProjectStatus(status) {
+      return status in ['completed', 'in_progress', 'upcoming', 'archived', 'dropped'];
+    }
+
+    function isValidProjectPriority(priority) {
+      return priority in ['high', 'medium', 'low'];
+    }
+
+    function isValidParentType(parentType) {
+      return parentType in ['project', 'idea'];
+    }
+
+    function isValidOptionalDateString(val) {
+      return val is string && val.size() <= 20 && val.matches('^$|^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidActivityType(activityType) {
+      return activityType in [
+        'project_created',
+        'project_updated',
+        'project_status_changed',
+        'project_completed',
+        'project_dropped',
+        'project_progress_updated',
+        'project_priority_changed',
+        'idea_created',
+        'idea_updated',
+        'idea_deleted',
+        'idea_converted',
+        'project_deadline_added',
+        'project_deadline_updated',
+        'record_trashed',
+        'record_restored',
+        'record_deleted_permanently',
+        'backup_restored'
+      ];
+    }
+
+    function isValidTechCategory(category) {
+      return category in [
+        'Frontend',
+        'Backend',
+        'Programming Languages',
+        'Database',
+        'Cloud & Deployment',
+        'Tools & Platforms',
+        'Other'
+      ];
+    }
+
+    function isValidBookmarkCategory(category) {
+      return category in [
+        'GitHub Repositories',
+        'Documentation',
+        'Tutorials',
+        'APIs',
+        'Learning Resources',
+        'Tools',
+        'Other'
+      ];
+    }
+
+    function isValidTrashRecordType(recordType) {
+      return recordType in ['project', 'idea', 'note', 'bookmark'];
+    }
+
+    function isValidLandingSection(section) {
+      return section in ['dashboard', 'projects_all', 'ideas', 'kanban', 'assistant'];
+    }
+
+    function isValidWorkspaceSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceName', 'defaultLandingSection', 'allowDemoAccess', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceName', 'defaultLandingSection', 'allowDemoAccess', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80
+        && data.defaultLandingSection is string && isValidLandingSection(data.defaultLandingSection)
+        && data.allowDemoAccess is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'description', 'problemStatement', 'status',
+          'githubUrl', 'deploymentUrl', 'driveUrl', 'technologies', 'notes',
+          'workingFlow', 'implementationMethodology', 'referenceUrls',
+          'sourceIdeaId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'problemStatement', 'status',
+          'githubUrl', 'deploymentUrl', 'driveUrl', 'technologies', 'notes',
+          'workingFlow', 'implementationMethodology', 'referenceUrls',
+          'sourceIdeaId', 'startDate', 'expectedCompletionDate',
+          'actualCompletionDate', 'priority', 'progressPercentage',
+          'currentMilestone', 'progressDescription', 'progressUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 5000
+        && data.problemStatement is string && data.problemStatement.size() >= 1 && data.problemStatement.size() <= 3000
+        && data.status is string && isValidProjectStatus(data.status)
+        && data.githubUrl is string && data.githubUrl.size() <= 500
+        && data.deploymentUrl is string && data.deploymentUrl.size() <= 500
+        && data.driveUrl is string && data.driveUrl.size() <= 500
+        && isValidStringArray(data.technologies, 25, 50)
+        && data.notes is string && data.notes.size() <= 8000
+        && data.workingFlow is string && data.workingFlow.size() <= 5000
+        && data.implementationMethodology is string && data.implementationMethodology.size() <= 5000
+        && isValidStringArray(data.referenceUrls, 20, 500)
+        && data.sourceIdeaId is string && data.sourceIdeaId.size() <= 128
+        && (!('startDate' in data) || isValidOptionalDateString(data.startDate))
+        && (!('expectedCompletionDate' in data) || isValidOptionalDateString(data.expectedCompletionDate))
+        && (!('actualCompletionDate' in data) || isValidOptionalDateString(data.actualCompletionDate))
+        && (!('priority' in data) || (data.priority is string && isValidProjectPriority(data.priority)))
+        && (!('progressPercentage' in data) || (data.progressPercentage is int && data.progressPercentage >= 0 && data.progressPercentage <= 100))
+        && (!('currentMilestone' in data) || (data.currentMilestone is string && data.currentMilestone.size() <= 140))
+        && (!('progressDescription' in data) || (data.progressDescription is string && data.progressDescription.size() <= 1000))
+        && (!('progressUpdatedAt' in data) || (data.progressUpdatedAt is string && data.progressUpdatedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIdea(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'description', 'problemStatement',
+          'workingFlow', 'implementationMethodology', 'technologiesRequired',
+          'referenceUrls', 'notes', 'isConverted', 'convertedProjectId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'problemStatement',
+          'workingFlow', 'implementationMethodology', 'technologiesRequired',
+          'referenceUrls', 'notes', 'isConverted', 'convertedProjectId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 5000
+        && data.problemStatement is string && data.problemStatement.size() >= 1 && data.problemStatement.size() <= 3000
+        && data.workingFlow is string && data.workingFlow.size() <= 5000
+        && data.implementationMethodology is string && data.implementationMethodology.size() <= 5000
+        && isValidStringArray(data.technologiesRequired, 25, 50)
+        && isValidStringArray(data.referenceUrls, 20, 500)
+        && data.notes is string && data.notes.size() <= 8000
+        && data.isConverted is bool
+        && data.convertedProjectId is string && data.convertedProjectId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttachment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'parentType', 'parentId', 'storageBackend',
+          'storagePath', 'downloadUrl', 'blobId', 'fileKey',
+          'fileName', 'mimeType', 'fileSize', 'chunkCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'parentType', 'parentId', 'storageBackend',
+          'storagePath', 'downloadUrl', 'blobId', 'fileKey',
+          'fileName', 'mimeType', 'fileSize', 'chunkCount', 'createdAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.parentType is string && isValidParentType(data.parentType)
+        && isValidId(data.parentId)
+        && data.storageBackend is string && data.storageBackend in ['firebase_storage', 'firestore_chunks']
+        && data.storagePath is string && data.storagePath.size() <= 500
+        && data.downloadUrl is string && data.downloadUrl.size() <= 2000
+        && data.blobId is string && data.blobId.size() <= 128
+        && data.fileKey is string && data.fileKey.size() <= 300
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 150
+        && data.fileSize is int && data.fileSize >= 1 && data.fileSize <= 10485760
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 10
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFileBlob(data) {
+      return data.keys().hasAll([
+          'ownerId', 'fileName', 'mimeType', 'fileSize', 'chunkCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'fileName', 'mimeType', 'fileSize', 'chunkCount', 'createdAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 150
+        && data.fileSize is int && data.fileSize >= 1 && data.fileSize <= 4194304
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 10
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFileChunk(data) {
+      return data.keys().hasAll(['ownerId', 'index', 'data'])
+        && data.keys().hasOnly(['ownerId', 'index', 'data'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.index is int && data.index >= 0 && data.index < 10
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 750000;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll([
+          'ownerId', 'activityType', 'title', 'description',
+          'entityType', 'entityId', 'entityName',
+          'previousValue', 'newValue', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'activityType', 'title', 'description',
+          'entityType', 'entityId', 'entityName',
+          'previousValue', 'newValue', 'createdAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.activityType is string && isValidActivityType(data.activityType)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && data.entityType is string && isValidParentType(data.entityType)
+        && data.entityId is string && isValidId(data.entityId)
+        && data.entityName is string && data.entityName.size() >= 1 && data.entityName.size() <= 140
+        && data.previousValue is string && data.previousValue.size() <= 160
+        && data.newValue is string && data.newValue.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTechnology(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'category', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 50
+        && data.category is string && isValidTechCategory(data.category)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalNote(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'content', 'category',
+          'relatedProjectId', 'tags', 'pinned', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'content', 'category',
+          'relatedProjectId', 'tags', 'pinned', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 15000
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.relatedProjectId is string && data.relatedProjectId.size() <= 128
+        && isValidStringArray(data.tags, 20, 40)
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'url', 'description', 'category',
+          'tags', 'relatedProjectId', 'relatedIdeaId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'url', 'description', 'category',
+          'tags', 'relatedProjectId', 'relatedIdeaId', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.url is string && data.url.size() >= 8 && data.url.size() <= 1000 && data.url.matches('^https?://.+$')
+        && data.description is string && data.description.size() <= 1000
+        && data.category is string && isValidBookmarkCategory(data.category)
+        && isValidStringArray(data.tags, 20, 40)
+        && data.relatedProjectId is string && data.relatedProjectId.size() <= 128
+        && data.relatedIdeaId is string && data.relatedIdeaId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrashItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'recordType', 'originalId', 'recordName', 'payload', 'deletedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'recordType', 'originalId', 'recordName', 'payload', 'deletedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.recordType is string && isValidTrashRecordType(data.recordType)
+        && isValidId(data.originalId)
+        && data.recordName is string && data.recordName.size() >= 1 && data.recordName.size() <= 140
+        && data.payload is map && data.payload.keys().size() <= 35
+        && data.deletedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().sourceIdeaId == '' || (
+          isValidId(incoming().sourceIdeaId)
+          && exists(/databases/$(database)/documents/ideas/$(incoming().sourceIdeaId))
+          && get(/databases/$(database)/documents/ideas/$(incoming().sourceIdeaId)).data.ownerId == request.auth.uid
+        ));
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit project details, calendar dates, priority & progress
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'problemStatement', 'status',
+            'githubUrl', 'deploymentUrl', 'driveUrl', 'technologies',
+            'notes', 'workingFlow', 'implementationMethodology',
+            'referenceUrls', 'startDate', 'expectedCompletionDate',
+            'actualCompletionDate', 'priority', 'progressPercentage',
+            'currentMilestone', 'progressDescription', 'progressUpdatedAt',
+            'updatedAt'
+          ])
+          ||
+          // Action 2: Quick status change (optionally recording actualCompletionDate)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'actualCompletionDate', 'updatedAt'
+          ])
+          ||
+          // Action 3: Quick progress update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'progressPercentage', 'currentMilestone', 'progressDescription',
+            'progressUpdatedAt', 'updatedAt'
+          ])
+          ||
+          // Action 4: Quick priority change
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'priority', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(projectId) && isOwnerResource();
+    }
+
+    match /ideas/{ideaId} {
+      allow get: if isValidId(ideaId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(ideaId)
+        && isValidIdea(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().isConverted == false && incoming().convertedProjectId == '')
+          ||
+          (incoming().isConverted == true
+            && isValidId(incoming().convertedProjectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().convertedProjectId))
+            && get(/databases/$(database)/documents/projects/$(incoming().convertedProjectId)).data.ownerId == request.auth.uid)
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(ideaId)
+        && existing().ownerId == request.auth.uid
+        && isValidIdea(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit idea fields
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'problemStatement', 'workingFlow',
+            'implementationMethodology', 'technologiesRequired',
+            'referenceUrls', 'notes', 'updatedAt'
+          ])
+          ||
+          // Action 2: Convert idea to project (atomic link verification)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'isConverted', 'convertedProjectId', 'updatedAt'
+            ])
+            && incoming().isConverted == true
+            && isValidId(incoming().convertedProjectId)
+            && existsAfter(/databases/$(database)/documents/projects/$(incoming().convertedProjectId))
+            && getAfter(/databases/$(database)/documents/projects/$(incoming().convertedProjectId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow delete: if isValidId(ideaId) && isOwnerResource();
+    }
+
+    match /attachments/{attachmentId} {
+      allow get: if isValidId(attachmentId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(attachmentId)
+        && isValidAttachment(incoming())
+        && incoming().createdAt == request.time
+        && (
+          (incoming().storageBackend == 'firebase_storage'
+            && incoming().blobId == ''
+            && incoming().chunkCount == 0
+            && incoming().storagePath.size() >= 1
+            && incoming().downloadUrl.size() >= 1)
+          ||
+          (incoming().storageBackend == 'firestore_chunks'
+            && isValidId(incoming().blobId)
+            && incoming().chunkCount >= 1 && incoming().chunkCount <= 10
+            && exists(/databases/$(database)/documents/fileBlobs/$(incoming().blobId))
+            && get(/databases/$(database)/documents/fileBlobs/$(incoming().blobId)).data.ownerId == request.auth.uid)
+        )
+        && (
+          (incoming().parentType == 'project'
+            && existsAfter(/databases/$(database)/documents/projects/$(incoming().parentId))
+            && getAfter(/databases/$(database)/documents/projects/$(incoming().parentId)).data.ownerId == request.auth.uid)
+          ||
+          (incoming().parentType == 'idea'
+            && existsAfter(/databases/$(database)/documents/ideas/$(incoming().parentId))
+            && getAfter(/databases/$(database)/documents/ideas/$(incoming().parentId)).data.ownerId == request.auth.uid)
+        );
+      allow update: if false;
+      allow delete: if isValidId(attachmentId) && isOwnerResource();
+    }
+
+    match /fileBlobs/{blobId} {
+      allow get: if isValidId(blobId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(blobId)
+        && isValidFileBlob(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(blobId) && isOwnerResource();
+
+      match /chunks/{chunkId} {
+        allow get: if isVerifiedUser()
+          && isValidId(blobId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/fileBlobs/$(blobId))
+          && get(/databases/$(database)/documents/fileBlobs/$(blobId)).data.ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(blobId)
+          && isValidId(chunkId)
+          && isValidFileChunk(incoming())
+          && exists(/databases/$(database)/documents/fileBlobs/$(blobId))
+          && get(/databases/$(database)/documents/fileBlobs/$(blobId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(blobId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/fileBlobs/$(blobId))
+          && get(/databases/$(database)/documents/fileBlobs/$(blobId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /activities/{activityId} {
+      allow get: if isValidId(activityId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(activityId)
+        && isValidActivity(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /technologies/{techId} {
+      allow get: if isValidId(techId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(techId)
+        && isValidTechnology(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(techId)
+        && existing().ownerId == request.auth.uid
+        && isValidTechnology(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'updatedAt']);
+      allow delete: if isValidId(techId) && isOwnerResource();
+    }
+
+    match /personalNotes/{noteId} {
+      allow get: if isValidId(noteId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidPersonalNote(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().relatedProjectId == '' || (
+          isValidId(incoming().relatedProjectId)
+          && exists(/databases/$(database)/documents/projects/$(incoming().relatedProjectId))
+          && get(/databases/$(database)/documents/projects/$(incoming().relatedProjectId)).data.ownerId == request.auth.uid
+        ));
+      allow update: if isVerifiedUser()
+        && isValidId(noteId)
+        && existing().ownerId == request.auth.uid
+        && isValidPersonalNote(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit note fields
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'category', 'relatedProjectId', 'tags', 'pinned', 'updatedAt'
+          ]) && (incoming().relatedProjectId == '' || (
+            isValidId(incoming().relatedProjectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().relatedProjectId))
+            && get(/databases/$(database)/documents/projects/$(incoming().relatedProjectId)).data.ownerId == request.auth.uid
+          )))
+          ||
+          // Action 2: Quick pin toggle
+          incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+        );
+      allow delete: if isValidId(noteId) && isOwnerResource();
+    }
+
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(bookmarkId)
+        && isValidBookmark(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().relatedProjectId == '' || (
+          isValidId(incoming().relatedProjectId)
+          && exists(/databases/$(database)/documents/projects/$(incoming().relatedProjectId))
+          && get(/databases/$(database)/documents/projects/$(incoming().relatedProjectId)).data.ownerId == request.auth.uid
+        ))
+        && (incoming().relatedIdeaId == '' || (
+          isValidId(incoming().relatedIdeaId)
+          && exists(/databases/$(database)/documents/ideas/$(incoming().relatedIdeaId))
+          && get(/databases/$(database)/documents/ideas/$(incoming().relatedIdeaId)).data.ownerId == request.auth.uid
+        ));
+      allow update: if isVerifiedUser()
+        && isValidId(bookmarkId)
+        && existing().ownerId == request.auth.uid
+        && isValidBookmark(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'url', 'description', 'category', 'tags',
+          'relatedProjectId', 'relatedIdeaId', 'updatedAt'
+        ])
+        && (incoming().relatedProjectId == '' || (
+          isValidId(incoming().relatedProjectId)
+          && exists(/databases/$(database)/documents/projects/$(incoming().relatedProjectId))
+          && get(/databases/$(database)/documents/projects/$(incoming().relatedProjectId)).data.ownerId == request.auth.uid
+        ))
+        && (incoming().relatedIdeaId == '' || (
+          isValidId(incoming().relatedIdeaId)
+          && exists(/databases/$(database)/documents/ideas/$(incoming().relatedIdeaId))
+          && get(/databases/$(database)/documents/ideas/$(incoming().relatedIdeaId)).data.ownerId == request.auth.uid
+        ));
+      allow delete: if isValidId(bookmarkId) && isOwnerResource();
+    }
+
+    match /trash/{trashId} {
+      allow get: if isValidId(trashId) && isOwnerResource();
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(trashId)
+        && isValidTrashItem(incoming())
+        && incoming().deletedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(trashId) && isOwnerResource();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && adminId == request.auth.uid;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /workspaceSettings/{settingId} {
+      allow get: if isValidId(settingId) && isPrimaryAdmin();
+      allow list: if false;
+      allow create: if isPrimaryAdmin()
+        && isValidId(settingId)
+        && isValidWorkspaceSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isPrimaryAdmin()
+        && isValidId(settingId)
+        && existing().ownerId == request.auth.uid
+        && isValidWorkspaceSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'workspaceName', 'defaultLandingSection', 'allowDemoAccess', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

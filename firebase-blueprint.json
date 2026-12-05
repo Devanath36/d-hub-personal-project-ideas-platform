@@ -1,0 +1,788 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A tracked software project with status, problem statement, links, and technical metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the project owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Project title (mandatory)."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000,
+          "description": "Project description (mandatory)."
+        },
+        "problemStatement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "description": "Problem statement the project solves (mandatory)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "in_progress", "upcoming", "archived", "dropped"],
+          "description": "Lifecycle status of the project."
+        },
+        "githubUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional GitHub repository URL."
+        },
+        "deploymentUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional live deployment or demo URL."
+        },
+        "driveUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Google Drive folder or document URL."
+        },
+        "technologies": {
+          "type": "array",
+          "description": "List of technologies used (max 25 items)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "Additional project notes."
+        },
+        "workingFlow": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Working flow preserved from converted idea or added directly."
+        },
+        "implementationMethodology": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Implementation methodology preserved from converted idea or added directly."
+        },
+        "referenceUrls": {
+          "type": "array",
+          "description": "List of reference URLs (max 20 items)."
+        },
+        "sourceIdeaId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "ID of the originating idea if converted, otherwise empty string."
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional project start date in YYYY-MM-DD format."
+        },
+        "expectedCompletionDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional expected completion date in YYYY-MM-DD format."
+        },
+        "actualCompletionDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional actual completion date in YYYY-MM-DD format."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "Project priority level separate from status."
+        },
+        "progressPercentage": {
+          "type": "integer",
+          "description": "Manual progress percentage between 0 and 100."
+        },
+        "currentMilestone": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Current milestone name or focus."
+        },
+        "progressDescription": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Details on current implementation progress."
+        },
+        "progressUpdatedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp/date string of the last progress update."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "description",
+        "problemStatement",
+        "status",
+        "githubUrl",
+        "deploymentUrl",
+        "driveUrl",
+        "technologies",
+        "notes",
+        "workingFlow",
+        "implementationMethodology",
+        "referenceUrls",
+        "sourceIdeaId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Idea": {
+      "title": "Idea",
+      "description": "A future software project idea with flow, methodology, links, and conversion tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the idea owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Idea title (mandatory)."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000,
+          "description": "Idea description (mandatory)."
+        },
+        "problemStatement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "description": "Problem statement the idea addresses (mandatory)."
+        },
+        "workingFlow": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Proposed working flow."
+        },
+        "implementationMethodology": {
+          "type": "string",
+          "maxLength": 5000,
+          "description": "Proposed implementation methodology."
+        },
+        "technologiesRequired": {
+          "type": "array",
+          "description": "List of required technologies (max 25 items)."
+        },
+        "referenceUrls": {
+          "type": "array",
+          "description": "List of reference URLs (max 20 items)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "Additional notes."
+        },
+        "isConverted": {
+          "type": "boolean",
+          "description": "Whether the idea has been converted to a project."
+        },
+        "convertedProjectId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "ID of the created project if converted, otherwise empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "description",
+        "problemStatement",
+        "workingFlow",
+        "implementationMethodology",
+        "technologiesRequired",
+        "referenceUrls",
+        "notes",
+        "isConverted",
+        "convertedProjectId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Attachment": {
+      "title": "Attachment",
+      "description": "Metadata linking a stored document or image (Firebase Storage or Firestore chunks) to a project or idea.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentType": {
+          "type": "string",
+          "enum": ["project", "idea"]
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storageBackend": {
+          "type": "string",
+          "enum": ["firebase_storage", "firestore_chunks"]
+        },
+        "storagePath": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "blobId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "fileKey": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "fileSize": {
+          "type": "integer"
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "parentType",
+        "parentId",
+        "storageBackend",
+        "storagePath",
+        "downloadUrl",
+        "blobId",
+        "fileKey",
+        "fileName",
+        "mimeType",
+        "fileSize",
+        "chunkCount",
+        "createdAt"
+      ]
+    },
+    "FileBlob": {
+      "title": "FileBlob",
+      "description": "Persistent file blob header owning base64 chunks in a subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "fileSize": {
+          "type": "integer"
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "fileName",
+        "mimeType",
+        "fileSize",
+        "chunkCount",
+        "createdAt"
+      ]
+    },
+    "FileChunk": {
+      "title": "FileChunk",
+      "description": "Base64-encoded chunk of a stored attachment file.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 750000
+        }
+      },
+      "required": ["ownerId", "index", "data"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Immutable chronological record of a project or idea lifecycle action.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activityType": {
+          "type": "string",
+          "enum": [
+            "project_created",
+            "project_updated",
+            "project_status_changed",
+            "project_completed",
+            "project_dropped",
+            "project_progress_updated",
+            "project_priority_changed",
+            "idea_created",
+            "idea_updated",
+            "idea_deleted",
+            "idea_converted",
+            "project_deadline_added",
+            "project_deadline_updated",
+            "record_trashed",
+            "record_restored",
+            "record_deleted_permanently",
+            "backup_restored"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["project", "idea"]
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entityName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "previousValue": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "newValue": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "activityType",
+        "title",
+        "description",
+        "entityType",
+        "entityId",
+        "entityName",
+        "previousValue",
+        "newValue",
+        "createdAt"
+      ]
+    },
+    "Technology": {
+      "title": "Technology",
+      "description": "Categorized technology stack item owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Frontend",
+            "Backend",
+            "Programming Languages",
+            "Database",
+            "Cloud & Deployment",
+            "Tools & Platforms",
+            "Other"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "category", "createdAt", "updatedAt"]
+    },
+    "PersonalNote": {
+      "title": "PersonalNote",
+      "description": "Private personal developer note optionally linked to a project.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15000
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "relatedProjectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tags": {
+          "type": "array",
+          "description": "Tags attached to this note (max 20 items)."
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "content",
+        "category",
+        "relatedProjectId",
+        "tags",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved reference URL bookmark optionally linked to a project or idea.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^https?://.+$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "GitHub Repositories",
+            "Documentation",
+            "Tutorials",
+            "APIs",
+            "Learning Resources",
+            "Tools",
+            "Other"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "description": "Tags for organizing bookmarks (max 20 items)."
+        },
+        "relatedProjectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "relatedIdeaId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "url",
+        "description",
+        "category",
+        "tags",
+        "relatedProjectId",
+        "relatedIdeaId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrashItem": {
+      "title": "TrashItem",
+      "description": "Soft-deleted record preserved in Trash for safe recovery or permanent deletion.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordType": {
+          "type": "string",
+          "enum": ["project", "idea", "note", "bookmark"]
+        },
+        "originalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "payload": {
+          "type": "object",
+          "description": "Preserved original record fields for restoration."
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "recordType",
+        "originalId",
+        "recordName",
+        "payload",
+        "deletedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator marker document checked by Firestore rules.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "WorkspaceSettings": {
+      "title": "WorkspaceSettings",
+      "description": "Primary administrator workspace configuration settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "defaultLandingSection": {
+          "type": "string",
+          "enum": ["dashboard", "projects_all", "ideas", "kanban", "assistant"]
+        },
+        "allowDemoAccess": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "workspaceName",
+        "defaultLandingSection",
+        "allowDemoAccess",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned software projects."
+    },
+    "/ideas/{ideaId}": {
+      "schema": { "$ref": "#/entities/Idea" },
+      "description": "User-owned project ideas."
+    },
+    "/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/Attachment" },
+      "description": "Attachment links connecting projects or ideas to stored file blobs."
+    },
+    "/fileBlobs/{blobId}": {
+      "schema": { "$ref": "#/entities/FileBlob" },
+      "description": "Persistent file metadata headers."
+    },
+    "/fileBlobs/{blobId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FileChunk" },
+      "description": "Base64 binary chunks belonging to a FileBlob."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Immutable chronological workspace activity log entries."
+    },
+    "/technologies/{techId}": {
+      "schema": { "$ref": "#/entities/Technology" },
+      "description": "User-owned categorized technology stack entries."
+    },
+    "/personalNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/PersonalNote" },
+      "description": "Private user developer notes."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User-owned reference bookmarks."
+    },
+    "/trash/{trashId}": {
+      "schema": { "$ref": "#/entities/TrashItem" },
+      "description": "Recycle bin preserving soft-deleted records before permanent deletion."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Read-only admin registry used for rule verification."
+    },
+    "/workspaceSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSettings" },
+      "description": "Primary administrator application settings document."
+    }
+  }
+}

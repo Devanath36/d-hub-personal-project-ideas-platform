@@ -1,0 +1,8 @@
+{
+  "name": "DevTrack – Personal Project & Ideas Hub",
+  "description": "A personal workspace to manage software projects, organize future ideas, store documents and links, and convert saved ideas into tracked projects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
