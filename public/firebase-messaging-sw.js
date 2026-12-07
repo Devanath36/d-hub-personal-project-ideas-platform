@@ -25,7 +25,7 @@ self.addEventListener('push', (event) => {
 
   const notif = payload.notification || {};
   const data = payload.data || {};
-  const title = notif.title || data.title || 'DevTrack Reminder';
+  const title = notif.title || data.title || 'D Hub Reminder';
   const body =
     notif.body ||
     data.body ||
@@ -33,7 +33,9 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body,
-    tag: data.tag || 'devtrack-fcm-alert',
+    icon: '/pwa-192x192.png',
+    badge: '/favicon-32x32.png',
+    tag: data.tag || 'dhub-fcm-alert',
     renotify: false,
     data,
   };

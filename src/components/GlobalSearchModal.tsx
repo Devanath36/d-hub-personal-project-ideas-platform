@@ -7,10 +7,8 @@ import {
 } from 'lucide-react';
 import { Idea, Project } from '../types';
 import {
-  PRIORITY_META,
   STATUS_META,
   getDisplayProgress,
-  getProjectPriority,
 } from '../utils/validation';
 
 interface SearchResultItem {
@@ -89,7 +87,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         group: 'Projects',
         title: p.title,
         subtitle: p.description || p.problemStatement,
-        meta: `${STATUS_META[p.status].label} · ${PRIORITY_META[getProjectPriority(p)].label} · ${getDisplayProgress(p)}%`,
+        meta: `${STATUS_META[p.status].label} · ${getDisplayProgress(p)}%`,
         onSelect: () => {
           onClose();
           onOpenProject(p.id);

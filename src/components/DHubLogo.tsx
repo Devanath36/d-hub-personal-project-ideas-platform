@@ -3,6 +3,7 @@ import React from 'react';
 interface DHubLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showWordmark?: boolean;
+  wordmark?: string;
   subtitle?: string;
   wrapSubtitle?: boolean;
   iconClassName?: string;
@@ -18,6 +19,7 @@ const SIZE_CLASSES: Record<NonNullable<DHubLogoProps['size']>, string> = {
 export const DHubLogo: React.FC<DHubLogoProps> = ({
   size = 'md',
   showWordmark = false,
+  wordmark = 'D Hub Studios',
   subtitle,
   wrapSubtitle = false,
   iconClassName,
@@ -65,8 +67,8 @@ export const DHubLogo: React.FC<DHubLogoProps> = ({
 
       {showWordmark && (
         <div className="min-w-0 flex-1">
-          <span className="block text-sm sm:text-base font-bold tracking-tight text-slate-900 leading-tight whitespace-nowrap">
-            D HUB
+          <span className="block text-sm sm:text-base font-bold tracking-tight text-slate-900 leading-tight whitespace-nowrap truncate">
+            {wordmark}
           </span>
           {subtitle && (
             <span

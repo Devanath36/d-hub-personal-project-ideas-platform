@@ -258,7 +258,9 @@ export async function ensureMessagingServiceWorker(): Promise<ServiceWorkerRegis
 
   if (!swRegistrationPromise) {
     swRegistrationPromise = navigator.serviceWorker
-      .register('/firebase-messaging-sw.js', { scope: '/' })
+      .register('/firebase-messaging-sw.js', {
+        scope: '/firebase-cloud-messaging-push-scope',
+      })
       .then(async (reg) => {
         try {
           await navigator.serviceWorker.ready;

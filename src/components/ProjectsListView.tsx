@@ -13,28 +13,21 @@ import {
 import {
   Attachment,
   Project,
-  ProjectPriority,
   ProjectStatus,
 } from '../types';
 import {
-  PRIORITY_META,
-  PROJECT_PRIORITY_OPTIONS,
   PROJECT_STATUS_OPTIONS,
   STATUS_META,
   formatDate,
   getDisplayProgress,
-  getPriorityWeight,
-  getProjectPriority,
   getTimestampMs,
 } from '../utils/validation';
 import { exportProjectsCsv } from '../utils/exportUtils';
 import { StatusIndicator } from './StatusIndicator';
-import { PriorityBadge } from './PriorityBadge';
 
 type ProjectSortMode =
   | 'newest'
   | 'oldest'
-  | 'priority_desc'
   | 'progress_desc';
 
 interface ProjectsListViewProps {
@@ -68,9 +61,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | 'all'>('all');
-  const [priorityFilter, setPriorityFilter] = useState<ProjectPriority | 'all'>(
-    'all'
-  );
   const [techFilter, setTechFilter] = useState<string>(initialTechFilter);
   const [sortMode, setSortMode] = useState<ProjectSortMode>('newest');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -113,12 +103,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
           return false;
         }
         if (
-          priorityFilter !== 'all' &&
-          getProjectPriority(proj) !== priorityFilter
-        ) {
-          return false;
-        }
-        if (
           tf &&
           !proj.technologies.some((t) => t.trim().toLowerCase() === tf)
         ) {
@@ -136,11 +120,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
         return true;
       })
       .sort((a, b) => {
-        if (sortMode === 'priority_desc') {
-          const diff = getPriorityWeight(b) - getPriorityWeight(a);
-          if (diff !== 0) return diff;
-          return getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt);
-        }
         if (sortMode === 'progress_desc') {
           const diff = getDisplayProgress(b) - getDisplayProgress(a);
           if (diff !== 0) return diff;
@@ -153,7 +132,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
   }, [
     projects,
     effectiveStatus,
-    priorityFilter,
     techFilter,
     searchQuery,
     sortMode,
@@ -229,23 +207,7 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-wrap items-center gap-2.5">
-            <select
-              aria-label="Filter by priority"
-              value={priorityFilter}
-              onChange={(e) =>
-                setPriorityFilter(e.target.value as ProjectPriority | 'all')
-              }
-              className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-            >
-              <option value="all">All Priorities</option>
-              {PROJECT_PRIORITY_OPTIONS.map((pr) => (
-                <option key={pr} value={pr}>
-                  Priority: {PRIORITY_META[pr].label}
-                </option>
-              ))}
-            </select>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2.5">
             <select
               aria-label="Filter by technology"
               value={techFilter}
@@ -273,7 +235,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
               >
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
-                <option value="priority_desc">Priority: High → Low</option>
                 <option value="progress_desc">Progress: High → Low</option>
               </select>
             </div>
@@ -346,19 +307,16 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
             <FolderKanban className="w-5 h-5" />
           </div>
           <h2 className="text-base font-semibold text-slate-900">
-            {searchQuery ||
-            effectiveStatus !== 'all' ||
-            priorityFilter !== 'all' ||
-            techFilter
+            {searchQuery || effectiveStatus !== 'all' || techFilter
               ? 'No matching projects found'
               : 'No projects in this view yet'}
           </h2>
           <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
-            {searchQuery || priorityFilter !== 'all' || techFilter
+            {searchQuery || techFilter
               ? 'Try adjusting your search query or filters.'
               : 'Add a new project or convert a saved idea to start tracking progress here.'}
           </p>
-          {!searchQuery && priorityFilter === 'all' && !techFilter && (
+          {!searchQuery && !techFilter && (
             <button
               type="button"
               onClick={() => onAddProject(fixedStatusFilter)}
@@ -376,7 +334,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
             {filteredProjects.map((proj) => {
               const attCount = attachmentCounts.get(proj.id) ?? 0;
               const progress = getDisplayProgress(proj);
-              const priority = getProjectPriority(proj);
               return (
                 <div
                   key={proj.id}
@@ -391,16 +348,13 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
                   }}
                   className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 hover:border-slate-300 transition-colors cursor-pointer"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-semibold text-slate-900 break-words">
-                        {proj.title}
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
-                        {proj.description}
-                      </p>
-                    </div>
-                    <PriorityBadge priority={priority} compact />
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-slate-900 break-words">
+                      {proj.title}
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
+                      {proj.description}
+                    </p>
                   </div>
 
                   {/* Progress Bar */}
@@ -476,7 +430,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
                     <th className="py-3 px-5">Project</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Priority</th>
                     <th className="py-3 px-4 whitespace-nowrap">Progress</th>
                     <th className="py-3 px-4 whitespace-nowrap">Status</th>
                     <th className="py-3 px-4 hidden lg:table-cell">
@@ -491,7 +444,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
                   {filteredProjects.map((proj) => {
                     const attCount = attachmentCounts.get(proj.id) ?? 0;
                     const progress = getDisplayProgress(proj);
-                    const priority = getProjectPriority(proj);
                     return (
                       <tr
                         key={proj.id}
@@ -513,10 +465,6 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
                                 : ''}
                             </p>
                           )}
-                        </td>
-
-                        <td className="py-4 px-4 whitespace-nowrap">
-                          <PriorityBadge priority={priority} compact />
                         </td>
 
                         <td className="py-4 px-4 whitespace-nowrap min-w-[120px]">

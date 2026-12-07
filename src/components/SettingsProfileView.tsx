@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import {
   Bell,
   CheckCircle2,
+  Info,
   KeyRound,
   Loader2,
   Lock,
@@ -39,8 +40,17 @@ import {
   SMS_MFA_DISABLED_REASON,
   isSmsMfaEnabled,
 } from '../services/mfaService';
+import { DHubLogo } from './DHubLogo';
+import {
+  DHUB_BRAND_CREDIT,
+  DHUB_BRAND_NAME,
+  DHUB_COPYRIGHT_TEXT,
+  DHUB_INNOVATION_LINE,
+  DHUB_TAGLINE,
+} from './FooterCopyright';
+import { PWAInstallButton } from './PWAInstallButton';
 
-export type SettingsSubTab = 'profile' | 'security' | 'sessions';
+export type SettingsSubTab = 'profile' | 'security' | 'sessions' | 'about';
 
 interface SettingsProfileViewProps {
   user: User;
@@ -49,7 +59,10 @@ interface SettingsProfileViewProps {
   onSelectTab?: (
     tab: Extract<
       NavSection,
-      'settings_profile' | 'settings_security' | 'settings_sessions'
+      | 'settings_profile'
+      | 'settings_security'
+      | 'settings_sessions'
+      | 'settings_about'
     >
   ) => void;
   onOpenNotifications: () => void;
@@ -90,8 +103,6 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   const [savingWorkspaceSettings, setSavingWorkspaceSettings] = useState(false);
   const [adminStatus, setAdminStatus] = useState<{
     primaryUsername: string;
-    demoUsername: string;
-    demoConfigured: boolean;
     firebaseProjectId: string;
   } | null>(null);
 
@@ -114,14 +125,11 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           setWsSettings({
             workspaceName: savedSettings.workspaceName,
             defaultLandingSection: savedSettings.defaultLandingSection,
-            allowDemoAccess: savedSettings.allowDemoAccess,
           });
         }
         if (status) {
           setAdminStatus({
             primaryUsername: status.primaryUsername,
-            demoUsername: status.demoUsername,
-            demoConfigured: status.demoConfigured,
             firebaseProjectId: status.firebaseProjectId,
           });
         }
@@ -136,13 +144,13 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   }, [permissions.isAdmin, user]);
 
   const providers =
-    user.providerData?.map((p) =>
-      p.providerId === 'google.com'
-        ? 'Google'
-        : p.providerId === 'password'
-          ? 'Email & Password'
-          : p.providerId
-    ) ?? [];
+    user.providerData?.map((p) => {
+      if (p.providerId === 'google.com') return 'Google';
+      if (p.providerId === 'github.com') return 'GitHub';
+      if (p.providerId === 'oidc.linkedin') return 'LinkedIn';
+      if (p.providerId === 'password') return 'Email & Password';
+      return p.providerId;
+    }) ?? [];
 
   const usesPasswordProvider = user.providerData?.some(
     (p) => p.providerId === 'password'
@@ -178,7 +186,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
       key: SettingsSubTab;
       nav: Extract<
         NavSection,
-        'settings_profile' | 'settings_security' | 'settings_sessions'
+        | 'settings_profile'
+        | 'settings_security'
+        | 'settings_sessions'
+        | 'settings_about'
       >;
       label: string;
       icon: React.ComponentType<{ className?: string }>;
@@ -189,20 +200,26 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         nav: 'settings_profile',
         label: 'Profile Settings',
         icon: UserCog,
-        hidden: permissions.isDemo || !permissions.canManageAccountSettings,
+        hidden: !permissions.canManageAccountSettings,
       },
       {
         key: 'security',
         nav: 'settings_security',
         label: 'Security',
         icon: ShieldCheck,
-        hidden: permissions.isDemo || !permissions.canManageAccountSettings,
+        hidden: !permissions.canManageAccountSettings,
       },
       {
         key: 'sessions',
         nav: 'settings_sessions',
         label: 'Active Sessions',
         icon: MonitorCheck,
+      },
+      {
+        key: 'about',
+        nav: 'settings_about',
+        label: 'About',
+        icon: Info,
       },
     ];
 
@@ -234,7 +251,86 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
     );
   };
 
-  // Active Sessions works transparently for both Primary/Member and Backup Demo accounts
+  if (activeTab === 'about') {
+    return (
+      <div className="space-y-6 max-w-4xl">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            About {DHUB_BRAND_NAME}
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Platform identity, engineering focus, and workspace capabilities.
+          </p>
+        </div>
+
+        {renderTabsHeader()}
+
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-slate-200 text-center sm:text-left">
+            <DHubLogo size="xl" />
+            <div className="space-y-1.5 min-w-0">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+                {DHUB_BRAND_NAME}
+              </h2>
+              <p className="text-sm italic font-medium text-slate-600">
+                {DHUB_BRAND_CREDIT}
+              </p>
+              <p className="text-sm font-semibold tracking-wide text-emerald-700 pt-1">
+                {DHUB_TAGLINE}
+              </p>
+              <p className="text-xs font-medium tracking-wide text-slate-500">
+                {DHUB_INNOVATION_LINE}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
+              <h3 className="font-semibold text-slate-900">
+                Project &amp; Timeline Workspace
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Structure engineering builds with problem statements, abstracts, technology stacks, documents, and milestone timelines.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
+              <h3 className="font-semibold text-slate-900">
+                Idea Incubation &amp; Workflow Board
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Capture early concepts, organize research references, and promote validated ideas directly into active projects.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
+              <h3 className="font-semibold text-slate-900">
+                AI Assistant Studio
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Collaborate with AI Chat, compare architecture trade-offs with D Bot, and craft technical visuals in AI Animation Studio.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
+              <h3 className="font-semibold text-slate-900">
+                Backup &amp; Standalone PWA
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Export or restore workspace records cleanly and install the platform as a standalone desktop or mobile application.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              {DHUB_BRAND_NAME} · {DHUB_BRAND_CREDIT}
+            </span>
+            <span className="font-medium">{DHUB_COPYRIGHT_TEXT}</span>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // Active Sessions works transparently for signed-in workspace accounts
   if (activeTab === 'sessions') {
     return (
       <div className="space-y-6 max-w-4xl">
@@ -267,9 +363,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 <p className="text-xs text-slate-500 mt-1">
                   Signed in as{' '}
                   <span className="font-medium text-slate-800">
-                    {permissions.isDemo
-                      ? 'Backup Demo Account (Isolated)'
-                      : user.email || user.displayName || user.uid}
+                    {user.email || user.displayName || user.uid}
                   </span>
                 </p>
               </div>
@@ -337,13 +431,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 Account UID &amp; Role
               </p>
               <p className="font-mono font-semibold text-slate-900 truncate">
-                {user.uid} (
-                {permissions.isDemo
-                  ? 'Backup Demo'
-                  : permissions.isAdmin
-                    ? 'Primary Admin'
-                    : 'Member'}
-                )
+                {user.uid} ({permissions.isAdmin ? 'Primary Admin' : 'Member'})
               </p>
             </div>
           </div>
@@ -355,12 +443,13 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             </p>
           )}
         </section>
+
+        <PWAInstallButton variant="settings" />
       </div>
     );
   }
 
-  // Strict Demo Restriction View for Profile Settings & Security (backed by Firestore rules & backend 403)
-  if (permissions.isDemo || !permissions.canManageAccountSettings) {
+  if (!permissions.canManageAccountSettings) {
     return (
       <div className="space-y-6 max-w-3xl">
         <div>
@@ -368,7 +457,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             Settings
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Access controls for your current D Hub session.
+            Access controls for your current D Hub Studios session.
           </p>
         </div>
 
@@ -379,10 +468,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             </div>
             <div className="space-y-1">
               <h2 className="text-base font-semibold text-slate-900">
-                Restricted in Backup Demo Account Mode
+                Account Settings Restricted
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                You are signed in with the secondary Backup Demo Account. Primary account data, administrator settings, and private workspace configuration are strictly isolated and disabled by security policy.
+                Administrator settings and private workspace configuration are restricted to the primary administrator account.
               </p>
             </div>
           </div>
@@ -390,7 +479,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-slate-500 flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
-              <span>This backup session is isolated from your Primary workspace.</span>
+              <span>Your workspace data stays isolated under your account.</span>
             </div>
 
             <button
@@ -403,6 +492,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             </button>
           </div>
         </section>
+
+        <PWAInstallButton variant="settings" />
       </div>
     );
   }
@@ -522,7 +613,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 Session Persistence (Remember Me)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Choose whether D Hub keeps your session signed in after closing the browser.
+                Choose whether D Hub Studios keeps your session signed in after closing the browser.
               </p>
             </div>
             <label className="inline-flex items-center gap-2.5 min-h-[42px] text-xs font-semibold text-slate-700 cursor-pointer shrink-0">
@@ -599,7 +690,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           Profile Settings
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Manage your D Hub account identity, workspace preferences, and notifications.
+          Manage your D Hub Studios account identity, workspace preferences, and notifications.
         </p>
       </div>
 
@@ -775,39 +866,16 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 </div>
                 <div>
                   <span className="text-slate-500">
-                    Backup Demo User ID:
+                    Firebase Project ID:
                   </span>{' '}
                   <span className="font-mono font-semibold text-slate-900">
-                    {adminStatus.demoUsername}
-                  </span>{' '}
-                  <span
-                    className={
-                      adminStatus.demoConfigured
-                        ? 'text-emerald-600 font-medium'
-                        : 'text-amber-600 font-medium'
-                    }
-                  >
-                    ({adminStatus.demoConfigured ? 'Linked (Backup Only)' : 'Email mapping pending'})
+                    {adminStatus.firebaseProjectId}
                   </span>
                 </div>
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2.5 min-h-[40px] text-xs font-medium text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={wsSettings.allowDemoAccess}
-                  onChange={(e) =>
-                    setWsSettings((prev) => ({
-                      ...prev,
-                      allowDemoAccess: e.target.checked,
-                    }))
-                  }
-                  className="w-4 h-4 rounded border-slate-300 accent-indigo-600 cursor-pointer"
-                />
-                <span>Keep Backup Demo Account login enabled</span>
-              </label>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3 pt-1">
 
               <button
                 type="submit"
@@ -845,6 +913,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Install Application (PWA) */}
+      <PWAInstallButton variant="settings" />
     </div>
   );
 };

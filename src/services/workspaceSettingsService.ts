@@ -22,7 +22,6 @@ const ALLOWED_LANDING_SECTIONS = new Set<WorkspaceLandingSection>([
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettingsInput = {
   workspaceName: 'D Hub Workspace',
   defaultLandingSection: 'dashboard',
-  allowDemoAccess: true,
 };
 
 export function sanitizeWorkspaceSettingsInput(
@@ -35,7 +34,6 @@ export function sanitizeWorkspaceSettingsInput(
   return {
     workspaceName: cleanName,
     defaultLandingSection: landing,
-    allowDemoAccess: Boolean(input.allowDemoAccess),
   };
 }
 
@@ -53,8 +51,6 @@ export async function loadPrimaryWorkspaceSettings(): Promise<WorkspaceSettings 
       )
         ? (data.defaultLandingSection as WorkspaceLandingSection)
         : 'dashboard',
-      allowDemoAccess:
-        typeof data.allowDemoAccess === 'boolean' ? data.allowDemoAccess : true,
       updatedAt: data.updatedAt ?? null,
     };
   } catch (err) {
@@ -76,14 +72,12 @@ export async function savePrimaryWorkspaceSettings(
         ownerId,
         workspaceName: clean.workspaceName,
         defaultLandingSection: clean.defaultLandingSection,
-        allowDemoAccess: clean.allowDemoAccess,
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(ref, {
         workspaceName: clean.workspaceName,
         defaultLandingSection: clean.defaultLandingSection,
-        allowDemoAccess: clean.allowDemoAccess,
         updatedAt: serverTimestamp(),
       });
     }

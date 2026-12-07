@@ -16,6 +16,7 @@ import {
   Film,
   FolderKanban,
   GitCompareArrows,
+  Info,
   Kanban,
   LayoutDashboard,
   Lightbulb,
@@ -44,7 +45,6 @@ import {
   NavSection,
   Project,
   ProjectFormInput,
-  ProjectPriority,
   ProjectStatus,
   ToastMessage,
   TrashRecord,
@@ -55,7 +55,6 @@ import {
   createProject,
   subscribeProjects,
   updateProject,
-  updateProjectPriority,
   updateProjectProgress,
   updateProjectStatus,
 } from './services/projectService';
@@ -102,6 +101,7 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { LoginScreen } from './components/LoginScreen';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen';
 import { SettingsProfileView } from './components/SettingsProfileView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   SPLASH_EXIT_DURATION_MS,
   computeStartupFrame,
@@ -172,6 +172,7 @@ const VALID_NAV_SECTIONS = new Set<NavSection>([
   'settings_profile',
   'settings_security',
   'settings_sessions',
+  'settings_about',
   'backup',
   'trash',
 ]);
@@ -181,6 +182,7 @@ function parseHashNav(): NavSection | null {
   const raw = window.location.hash.replace(/^#\/?/, '').trim();
   if (raw === 'assistant') return 'ai_chat';
   if (raw === 'settings') return 'settings_profile';
+  if (raw === 'about') return 'settings_about';
   if (raw === 'analytics' || raw === 'achievements' || raw === 'activities') {
     return 'dashboard';
   }
@@ -219,7 +221,7 @@ function DevTrackWorkspace() {
   const [startupPhase, setStartupPhase] =
     useState<SplashStagePhase>('initializing');
   const [startupStatusText, setStartupStatusText] = useState(
-    'Initializing D Hub...'
+    'Initializing D Hub Studios...'
   );
   // Every full page refresh must strictly begin at Step 1 ('welcome') -> Step 2 ('login') -> 'authenticated'
   const [startupGate, setStartupGate] = useState<StartupGate>('welcome');
@@ -368,21 +370,14 @@ function DevTrackWorkspace() {
     const onHashChange = () => {
       const nextNav = parseHashNav();
       if (nextNav) {
-        if (
-          accountPermissions.isDemo &&
-          (nextNav === 'settings_profile' || nextNav === 'settings_security')
-        ) {
-          setActiveNav('dashboard');
-        } else {
-          setActiveNav(nextNav);
-        }
+        setActiveNav(nextNav);
         setSelectedProjectId(null);
         setSelectedIdeaId(null);
       }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [isWorkspaceActive, accountPermissions.isDemo]);
+  }, [isWorkspaceActive]);
 
   // Global Cmd/Ctrl + K shortcut for Global Search
   useEffect(() => {
@@ -497,14 +492,7 @@ function DevTrackWorkspace() {
       .then((session) => {
         if (!active) return;
         setAccountPermissions(session.permissions);
-        if (session.permissions.isDemo) {
-          setWorkspaceSubtitle('Demo Workspace');
-          setActiveNav((prev) =>
-            prev === 'settings_profile' || prev === 'settings_security'
-              ? 'dashboard'
-              : prev
-          );
-        } else if (session.permissions.isAdmin) {
+        if (session.permissions.isAdmin) {
           loadPrimaryWorkspaceSettings()
             .then((ws) => {
               if (active && ws?.workspaceName) {
@@ -572,10 +560,7 @@ function DevTrackWorkspace() {
       const session = await fetchAuthSession(authenticatedUser);
       setAccountPermissions(session.permissions);
 
-      if (session.permissions.isDemo) {
-        setWorkspaceSubtitle('Demo Workspace');
-        setActiveNav('dashboard');
-      } else if (session.permissions.isAdmin) {
+      if (session.permissions.isAdmin) {
         const ws = await loadPrimaryWorkspaceSettings().catch(() => null);
         setWorkspaceSubtitle(ws?.workspaceName || 'Admin Workspace');
         setActiveNav(mapLandingSectionToNav(ws?.defaultLandingSection));
@@ -900,6 +885,51 @@ function DevTrackWorkspace() {
     activities,
   ]);
 
+  const projectTechSuggestions = useMemo(() => {
+    const excludedId =
+      projectModal.mode === 'edit' && projectModal.project
+        ? projectModal.project.id
+        : null;
+    const stats = new Map<
+      string,
+      { count: number; variants: Map<string, number> }
+    >();
+    for (const p of projects) {
+      if (excludedId && p.id === excludedId) continue;
+      const seenInProject = new Set<string>();
+      for (const item of p.technologies) {
+        const clean = item.trim();
+        if (!clean) continue;
+        const lower = clean.toLowerCase();
+        if (seenInProject.has(lower)) continue;
+        seenInProject.add(lower);
+        let entry = stats.get(lower);
+        if (!entry) {
+          entry = { count: 0, variants: new Map() };
+          stats.set(lower, entry);
+        }
+        entry.count += 1;
+        entry.variants.set(clean, (entry.variants.get(clean) ?? 0) + 1);
+      }
+    }
+    return Array.from(stats.values())
+      .map((entry) => {
+        let bestLabel = '';
+        let bestVariantCount = -1;
+        for (const [label, vCount] of entry.variants.entries()) {
+          if (vCount > bestVariantCount) {
+            bestVariantCount = vCount;
+            bestLabel = label;
+          }
+        }
+        return { value: bestLabel, count: entry.count };
+      })
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return a.value.localeCompare(b.value);
+      });
+  }, [projects, projectModal.mode, projectModal.project]);
+
   const techSuggestions = useMemo(() => {
     const map = new Map<string, string>();
     for (const p of projects) {
@@ -1010,6 +1040,7 @@ function DevTrackWorkspace() {
               ]
             : []),
           { id: 'settings_sessions', label: 'Active Sessions', icon: MonitorCheck },
+          { id: 'settings_about', label: 'About', icon: Info },
           { id: 'backup', label: 'Backup & Restore', icon: DatabaseBackup },
           {
             id: 'trash',
@@ -1250,21 +1281,6 @@ function DevTrackWorkspace() {
     try {
       await updateProjectStatus(user.uid, target, status);
       pushToast('success', 'Project status updated.');
-    } catch (err) {
-      pushToast('error', getFriendlyErrorMessage(err));
-    }
-  };
-
-  const handleQuickProjectPriorityChange = async (
-    projectId: string,
-    priority: ProjectPriority
-  ) => {
-    if (!user) return;
-    const target = projects.find((p) => p.id === projectId);
-    if (!target) return;
-    try {
-      await updateProjectPriority(user.uid, target, priority);
-      pushToast('success', 'Project priority updated.');
     } catch (err) {
       pushToast('error', getFriendlyErrorMessage(err));
     }
@@ -1705,7 +1721,7 @@ function DevTrackWorkspace() {
               <span>Authentication confirmed</span>
             </div>
             <p className="text-xs text-slate-600">
-              Entering your D Hub workspace...
+              Entering your D Hub Studios workspace...
             </p>
           </div>
         </div>
@@ -1780,7 +1796,6 @@ function DevTrackWorkspace() {
 
       {/* Account Footer */}
       <div className="p-3 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
-        {accountPermissions.canManageAccountSettings ? (
           <button
             type="button"
             onClick={() => handleNavigate('settings_profile')}
@@ -1794,21 +1809,6 @@ function DevTrackWorkspace() {
               {accountPermissions.isAdmin ? 'Administrator' : user.email}
             </p>
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => handleNavigate('settings_sessions')}
-            title="Inspect Active Demo Session"
-            className="flex-1 min-w-0 text-left px-2 py-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <p className="text-xs font-semibold text-slate-900 truncate">
-              Demo Account (Backup)
-            </p>
-            <p className="text-xs text-slate-500 truncate">
-              Isolated Backup Session
-            </p>
-          </button>
-        )}
         <button
           type="button"
           onClick={handleSignOut}
@@ -1848,9 +1848,6 @@ function DevTrackWorkspace() {
           onDelete={() => handleDeleteProject(selectedProject.id)}
           onStatusChange={(status) =>
             handleQuickProjectStatusChange(selectedProject.id, status)
-          }
-          onPriorityChange={(priority) =>
-            handleQuickProjectPriorityChange(selectedProject.id, priority)
           }
           onProgressUpdate={(progress) =>
             handleProjectProgressUpdate(selectedProject.id, progress)
@@ -2186,6 +2183,7 @@ function DevTrackWorkspace() {
       case 'settings_profile':
       case 'settings_security':
       case 'settings_sessions':
+      case 'settings_about':
         return (
           <SettingsProfileView
             user={user}
@@ -2195,7 +2193,9 @@ function DevTrackWorkspace() {
                 ? 'security'
                 : activeNav === 'settings_sessions'
                   ? 'sessions'
-                  : 'profile'
+                  : activeNav === 'settings_about'
+                    ? 'about'
+                    : 'profile'
             }
             onSelectTab={(nextTab) => handleNavigate(nextTab)}
             onOpenNotifications={() => setNotificationsOpen(true)}
@@ -2261,6 +2261,7 @@ function DevTrackWorkspace() {
           </button>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={() => setNotificationsOpen(true)}
@@ -2305,17 +2306,17 @@ function DevTrackWorkspace() {
           <button
             type="button"
             onClick={() => handleNavigate('dashboard')}
-            className="flex-1 min-w-0 flex items-center mr-2 sm:mr-3 min-h-[44px] py-0.5 text-left cursor-pointer"
+            className="flex-1 min-w-0 flex items-center mr-3 min-h-[44px] py-0.5 text-left cursor-pointer"
           >
             <DHubLogo
               size="sm"
               showWordmark
               subtitle={workspaceSubtitle}
-              wrapSubtitle
             />
           </button>
 
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <PWAInstallButton variant="compact" />
             <button
               type="button"
               onClick={() => setNotificationsOpen(true)}
@@ -2517,7 +2518,6 @@ function DevTrackWorkspace() {
 
               {/* Account */}
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
-                {accountPermissions.canManageAccountSettings ? (
                   <button
                     type="button"
                     onClick={() => handleNavigate('settings_profile')}
@@ -2530,20 +2530,6 @@ function DevTrackWorkspace() {
                       {accountPermissions.isAdmin ? 'Administrator' : user.email}
                     </p>
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('settings_sessions')}
-                    className="min-w-0 text-left px-2 py-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    <p className="text-xs font-semibold text-slate-900 truncate">
-                      Demo Account
-                    </p>
-                    <p className="text-xs text-slate-500 truncate">
-                      Isolated Demo Session
-                    </p>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -2595,7 +2581,7 @@ function DevTrackWorkspace() {
         sourceIdea={projectModal.sourceIdea}
         defaultStatus={projectModal.defaultStatus}
         carriedAttachments={carriedIdeaAttachments}
-        techSuggestions={techSuggestions}
+        techSuggestions={projectTechSuggestions}
         uploadProgress={uploadProgress}
         onClose={() => {
           setUploadProgress([]);

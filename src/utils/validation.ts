@@ -3,7 +3,6 @@ import {
   BookmarkCategory,
   LIMITS,
   Project,
-  ProjectPriority,
   ProjectStatus,
   TechCategory,
 } from '../types';
@@ -69,49 +68,6 @@ export const PROJECT_STATUS_OPTIONS: ProjectStatus[] = [
   'dropped',
 ];
 
-export const PRIORITY_META: Record<
-  ProjectPriority,
-  {
-    label: string;
-    textClass: string;
-    dotClass: string;
-    bgClass: string;
-    borderClass: string;
-    weight: number;
-  }
-> = {
-  high: {
-    label: 'High',
-    textClass: 'text-rose-700',
-    dotClass: 'bg-rose-500',
-    bgClass: 'bg-rose-50',
-    borderClass: 'border-rose-200',
-    weight: 3,
-  },
-  medium: {
-    label: 'Medium',
-    textClass: 'text-amber-700',
-    dotClass: 'bg-amber-500',
-    bgClass: 'bg-amber-50',
-    borderClass: 'border-amber-200',
-    weight: 2,
-  },
-  low: {
-    label: 'Low',
-    textClass: 'text-slate-600',
-    dotClass: 'bg-slate-400',
-    bgClass: 'bg-slate-100',
-    borderClass: 'border-slate-200',
-    weight: 1,
-  },
-};
-
-export const PROJECT_PRIORITY_OPTIONS: ProjectPriority[] = [
-  'high',
-  'medium',
-  'low',
-];
-
 export const TECH_CATEGORIES: TechCategory[] = [
   'Frontend',
   'Backend',
@@ -141,23 +97,6 @@ export const BOOKMARK_CATEGORIES: BookmarkCategory[] = [
   'Tools',
   'Other',
 ];
-
-export function getProjectPriority(
-  project: Pick<Project, 'priority'>
-): ProjectPriority {
-  if (
-    project.priority === 'high' ||
-    project.priority === 'medium' ||
-    project.priority === 'low'
-  ) {
-    return project.priority;
-  }
-  return 'medium';
-}
-
-export function getPriorityWeight(project: Pick<Project, 'priority'>): number {
-  return PRIORITY_META[getProjectPriority(project)].weight;
-}
 
 export function clampProgress(value: number | undefined): number {
   if (typeof value !== 'number' || Number.isNaN(value)) return 0;

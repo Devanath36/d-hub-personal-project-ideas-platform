@@ -4,7 +4,6 @@ import {
   BackupDuplicateStrategy,
   BookmarkCategory,
   LIMITS,
-  ProjectPriority,
   ProjectStatus,
   TechCategory,
 } from '../types';
@@ -312,11 +311,6 @@ export async function executeBackupRestore(
     const status: ProjectStatus = PROJECT_STATUS_OPTIONS.includes(rawStatus)
       ? rawStatus
       : 'in_progress';
-    const rawPriority = String(raw.priority ?? 'medium') as ProjectPriority;
-    const priority: ProjectPriority =
-      rawPriority === 'high' || rawPriority === 'medium' || rawPriority === 'low'
-        ? rawPriority
-        : 'medium';
 
     const rawSourceIdea = String(raw.sourceIdeaId ?? '').trim().slice(0, 128);
     const mappedIdea = ideaIdMap.get(rawSourceIdea) ?? rawSourceIdea;
@@ -336,7 +330,6 @@ export async function executeBackupRestore(
           String(raw.problemStatement ?? '').trim().slice(0, LIMITS.PROBLEM_MAX) ||
           'Restored from backup',
         status,
-        priority,
         progressPercentage: clampProgress(
           typeof raw.progressPercentage === 'number'
             ? raw.progressPercentage

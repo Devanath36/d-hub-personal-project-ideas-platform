@@ -45,7 +45,7 @@ export function computeStartupFrame(
     return {
       progress: Math.round(eased * 10),
       stagePhase: 'initializing',
-      statusText: 'Initializing D Hub...',
+      statusText: 'Initializing D Hub Studios...',
       canBeginReadyStage: false,
       readyCompleted: false,
     };

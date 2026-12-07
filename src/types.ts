@@ -7,8 +7,6 @@ export type ProjectStatus =
   | 'archived'
   | 'dropped';
 
-export type ProjectPriority = 'high' | 'medium' | 'low';
-
 export type ParentType = 'project' | 'idea';
 
 export type TechCategory =
@@ -51,15 +49,15 @@ export type NavSection =
   | 'settings_profile'
   | 'settings_security'
   | 'settings_sessions'
+  | 'settings_about'
   | 'backup'
   | 'trash';
 
-export type AccountRole = 'admin' | 'demo' | 'member';
+export type AccountRole = 'admin' | 'member';
 
 export interface AccountPermissions {
   role: AccountRole;
   isAdmin: boolean;
-  isDemo: boolean;
   canManageProjects: boolean;
   canManageIdeas: boolean;
   canManageWorkflowBoard: boolean;
@@ -104,7 +102,6 @@ export interface AuthSessionInfo {
   email: string;
   role: AccountRole;
   permissions: AccountPermissions;
-  demoEmailConfigured?: boolean;
   features?: MfaFeatureFlags;
 }
 
@@ -119,14 +116,12 @@ export interface WorkspaceSettings {
   ownerId: string;
   workspaceName: string;
   defaultLandingSection: WorkspaceLandingSection;
-  allowDemoAccess: boolean;
   updatedAt: Timestamp | null;
 }
 
 export interface WorkspaceSettingsInput {
   workspaceName: string;
   defaultLandingSection: WorkspaceLandingSection;
-  allowDemoAccess: boolean;
 }
 
 export type ActivityType =
@@ -136,7 +131,6 @@ export type ActivityType =
   | 'project_completed'
   | 'project_dropped'
   | 'project_progress_updated'
-  | 'project_priority_changed'
   | 'idea_created'
   | 'idea_updated'
   | 'idea_deleted'
@@ -245,7 +239,6 @@ export interface Project {
   description: string;
   problemStatement: string;
   status: ProjectStatus;
-  priority?: ProjectPriority;
   progressPercentage?: number;
   currentMilestone?: string;
   progressDescription?: string;
@@ -385,7 +378,6 @@ export interface ProjectFormInput {
   description: string;
   problemStatement: string;
   status: ProjectStatus;
-  priority: ProjectPriority;
   progressPercentage: number;
   currentMilestone: string;
   progressDescription: string;

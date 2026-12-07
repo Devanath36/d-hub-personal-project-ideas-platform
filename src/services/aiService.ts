@@ -9,12 +9,10 @@ import {
   Project,
 } from '../types';
 import {
-  PRIORITY_META,
   STATUS_META,
   clampProgress,
   formatDate,
   getFriendlyErrorMessage,
-  getProjectPriority,
   getTimestampMs,
 } from '../utils/validation';
 
@@ -76,14 +74,12 @@ export function formatDetailedProjectForAI(
   project: Project,
   label = 'Project'
 ): string {
-  const priority = PRIORITY_META[getProjectPriority(project)].label;
   const progress = clampProgress(project.progressPercentage);
   return [
     `${label}:`,
     `- ID: ${project.id}`,
     `- Title: ${project.title}`,
     `- Status: ${STATUS_META[project.status].label}`,
-    `- Priority: ${priority}`,
     `- Progress: ${progress}%`,
     project.currentMilestone ? `- Current Milestone: ${project.currentMilestone}` : '',
     project.progressDescription

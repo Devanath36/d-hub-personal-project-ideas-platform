@@ -21,13 +21,10 @@ import {
   Idea,
   LIMITS,
   Project,
-  ProjectPriority,
   ProjectStatus,
   UploadProgressItem,
 } from '../types';
 import {
-  PRIORITY_META,
-  PROJECT_PRIORITY_OPTIONS,
   PROJECT_STATUS_OPTIONS,
   STATUS_META,
   clampProgress,
@@ -35,13 +32,11 @@ import {
   formatIsoDate,
   getDaysFromToday,
   getDisplayProgress,
-  getProjectPriority,
   isProjectOverdue,
 } from '../utils/validation';
 import { exportProjectPdf } from '../utils/exportUtils';
 import { fetchLatestProject } from '../services/projectService';
 import { StatusIndicator } from './StatusIndicator';
-import { PriorityBadge } from './PriorityBadge';
 import { AttachmentsSection } from './AttachmentsSection';
 import { ConfirmDialog } from './ConfirmDialog';
 import { RichNotesViewer } from './RichNotesEditor';
@@ -56,7 +51,6 @@ interface ProjectDetailViewProps {
   onEdit: () => void;
   onDelete: () => Promise<void>;
   onStatusChange: (status: ProjectStatus) => Promise<void>;
-  onPriorityChange: (priority: ProjectPriority) => Promise<void>;
   onProgressUpdate: (progress: {
     progressPercentage: number;
     currentMilestone: string;
@@ -78,7 +72,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onEdit,
   onDelete,
   onStatusChange,
-  onPriorityChange,
   onProgressUpdate,
   onUploadFiles,
   onDeleteAttachment,
@@ -89,7 +82,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
-  const [updatingPriority, setUpdatingPriority] = useState(false);
 
   const [editingProgress, setEditingProgress] = useState(false);
   const [progressDraft, setProgressDraft] = useState(
@@ -121,18 +113,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       await onStatusChange(nextStatus);
     } finally {
       setUpdatingStatus(false);
-    }
-  };
-
-  const handlePriorityChange = async (
-    e: React.ChangeEvent<HTMLSelectElement>
-  ) => {
-    const nextPriority = e.target.value as ProjectPriority;
-    setUpdatingPriority(true);
-    try {
-      await onPriorityChange(nextPriority);
-    } finally {
-      setUpdatingPriority(false);
     }
   };
 
@@ -183,7 +163,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   };
 
   const displayProgress = getDisplayProgress(project);
-  const currentPriority = getProjectPriority(project);
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -211,23 +190,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               {PROJECT_STATUS_OPTIONS.map((st) => (
                 <option key={st} value={st}>
                   {STATUS_META[st].label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center justify-between sm:justify-start gap-2 bg-white border border-slate-300 rounded-lg px-3 min-h-[44px] sm:min-h-0 sm:py-1.5">
-            <span className="text-xs font-medium text-slate-500">Priority:</span>
-            <select
-              aria-label="Project priority"
-              disabled={updatingPriority}
-              value={currentPriority}
-              onChange={handlePriorityChange}
-              className="text-xs font-semibold text-slate-900 bg-transparent focus:outline-none cursor-pointer disabled:opacity-50 min-w-0"
-            >
-              {PROJECT_PRIORITY_OPTIONS.map((pr) => (
-                <option key={pr} value={pr}>
-                  {PRIORITY_META[pr].label}
                 </option>
               ))}
             </select>
@@ -273,10 +235,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         <div className="border-b border-slate-200 pb-5 sm:pb-6">
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mb-2">
             <StatusIndicator status={project.status} />
-            <span className="text-slate-300" aria-hidden="true">
-              ·
-            </span>
-            <PriorityBadge priority={currentPriority} compact />
             <span className="text-slate-300" aria-hidden="true">
               ·
             </span>

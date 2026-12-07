@@ -8,12 +8,10 @@ import {
   TechnologyRecord,
 } from '../types';
 import {
-  PRIORITY_META,
   STATUS_META,
   formatDate,
   formatIsoDate,
   getDisplayProgress,
-  getProjectPriority,
 } from './validation';
 
 function sanitizeCsvCell(value: unknown): string {
@@ -55,7 +53,6 @@ export function exportProjectsCsv(projects: Project[]): void {
     'ID',
     'Title',
     'Status',
-    'Priority',
     'Progress (%)',
     'Current Milestone',
     'Description',
@@ -77,7 +74,6 @@ export function exportProjectsCsv(projects: Project[]): void {
     p.id,
     p.title,
     STATUS_META[p.status].label,
-    PRIORITY_META[getProjectPriority(p)].label,
     getDisplayProgress(p),
     p.currentMilestone ?? '',
     p.description,
@@ -557,11 +553,10 @@ export function buildProjectReportPdfBytes(
   y -= 2;
 
   const statusMeta = STATUS_META[project.status];
-  const priorityMeta = PRIORITY_META[getProjectPriority(project)];
   const progressPct = getDisplayProgress(project);
   const statusRgb = getStatusAccentRgb(project.status);
 
-  // Status badge + priority + progress summary strip
+  // Status badge + progress summary strip
   ensureSpace(26);
   const badgeText = statusMeta.label.toUpperCase();
   const badgeW = Math.max(68, approxTextWidth(badgeText, 8, 'F2') + 18);
@@ -570,7 +565,7 @@ export function buildProjectReportPdfBytes(
   );
   drawTextLine(badgeText, MARGIN_L + 9, y, 8, 'F2', PALETTE.white);
 
-  const metaSub = `Priority: ${priorityMeta.label}   |   Completion: ${progressPct}%`;
+  const metaSub = `Completion: ${progressPct}%`;
   drawTextLine(metaSub, MARGIN_L + badgeW + 12, y, 9, 'F2', PALETTE.charcoal);
   y -= 18;
 
@@ -593,7 +588,6 @@ export function buildProjectReportPdfBytes(
     { label: 'PROJECT STATUS', value: statusMeta.label, highlight: true },
     { label: 'CREATED DATE', value: formatDate(project.createdAt) },
     { label: 'LAST UPDATED DATE', value: formatDate(project.updatedAt) },
-    { label: 'PRIORITY', value: priorityMeta.label },
     { label: 'PROGRESS', value: `${progressPct}%` },
   ];
 

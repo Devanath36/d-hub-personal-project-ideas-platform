@@ -309,7 +309,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             Overview Dashboard
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Real-time project status counts, recent updates, upcoming deadlines, and scheduled events.
+            D Hub Studios · Plan. Build. Innovate. Track real-time project status counts, deadlines, and recent updates.
           </p>
         </div>
 

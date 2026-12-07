@@ -99,7 +99,7 @@
         "priority": {
           "type": "string",
           "enum": ["high", "medium", "low"],
-          "description": "Project priority level separate from status."
+          "description": "Deprecated legacy optional field retained only for backward compatibility with existing project documents."
         },
         "progressPercentage": {
           "type": "integer",
@@ -400,7 +400,6 @@
             "project_completed",
             "project_dropped",
             "project_progress_updated",
-            "project_priority_changed",
             "idea_created",
             "idea_updated",
             "idea_deleted",
@@ -719,7 +718,8 @@
           "enum": ["dashboard", "projects_all", "ideas", "kanban", "assistant"]
         },
         "allowDemoAccess": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Deprecated legacy optional field retained for backward compatibility with existing workspace settings documents."
         },
         "updatedAt": {
           "type": "string",
@@ -730,7 +730,6 @@
         "ownerId",
         "workspaceName",
         "defaultLandingSection",
-        "allowDemoAccess",
         "updatedAt"
       ]
     }

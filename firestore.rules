@@ -69,7 +69,6 @@ service cloud.firestore {
         'project_completed',
         'project_dropped',
         'project_progress_updated',
-        'project_priority_changed',
         'idea_created',
         'idea_updated',
         'idea_deleted',
@@ -117,7 +116,7 @@ service cloud.firestore {
 
     function isValidWorkspaceSettings(data) {
       return data.keys().hasAll([
-          'ownerId', 'workspaceName', 'defaultLandingSection', 'allowDemoAccess', 'updatedAt'
+          'ownerId', 'workspaceName', 'defaultLandingSection', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'ownerId', 'workspaceName', 'defaultLandingSection', 'allowDemoAccess', 'updatedAt'
@@ -127,7 +126,7 @@ service cloud.firestore {
         && data.ownerId == request.auth.uid
         && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80
         && data.defaultLandingSection is string && isValidLandingSection(data.defaultLandingSection)
-        && data.allowDemoAccess is bool
+        && (!('allowDemoAccess' in data) || data.allowDemoAccess is bool)
         && data.updatedAt is timestamp;
     }
 
@@ -383,13 +382,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Edit project details, calendar dates, priority & progress
+          // Action 1: Edit project details, calendar dates & progress
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'description', 'problemStatement', 'status',
             'githubUrl', 'deploymentUrl', 'driveUrl', 'technologies',
             'notes', 'workingFlow', 'implementationMethodology',
             'referenceUrls', 'startDate', 'expectedCompletionDate',
-            'actualCompletionDate', 'priority', 'progressPercentage',
+            'actualCompletionDate', 'progressPercentage',
             'currentMilestone', 'progressDescription', 'progressUpdatedAt',
             'updatedAt'
           ])
@@ -403,11 +402,6 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'progressPercentage', 'currentMilestone', 'progressDescription',
             'progressUpdatedAt', 'updatedAt'
-          ])
-          ||
-          // Action 4: Quick priority change
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'priority', 'updatedAt'
           ])
         );
       allow delete: if isValidId(projectId) && isOwnerResource();
@@ -664,7 +658,7 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'workspaceName', 'defaultLandingSection', 'allowDemoAccess', 'updatedAt'
+          'workspaceName', 'defaultLandingSection', 'updatedAt'
         ]);
       allow delete: if false;
     }

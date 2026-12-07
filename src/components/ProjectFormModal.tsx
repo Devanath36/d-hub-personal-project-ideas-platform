@@ -6,25 +6,21 @@ import {
   LIMITS,
   Project,
   ProjectFormInput,
-  ProjectPriority,
   ProjectStatus,
   UploadProgressItem,
 } from '../types';
 import {
   ACCEPTED_FILE_EXTENSIONS,
-  PRIORITY_META,
-  PROJECT_PRIORITY_OPTIONS,
   PROJECT_STATUS_OPTIONS,
   STATUS_META,
   clampProgress,
   formatBytes,
-  getProjectPriority,
   getTodayIsoDate,
   validateFileForUpload,
   validateOptionalHttpUrl,
   validateOptionalIsoDate,
 } from '../utils/validation';
-import { StringListInput } from './StringListInput';
+import { StringListInput, StringListSuggestion } from './StringListInput';
 import { RichNotesEditor } from './RichNotesEditor';
 
 interface ProjectFormModalProps {
@@ -34,7 +30,7 @@ interface ProjectFormModalProps {
   sourceIdea?: Idea;
   defaultStatus?: ProjectStatus;
   carriedAttachments?: Attachment[];
-  techSuggestions?: string[];
+  techSuggestions?: StringListSuggestion[];
   uploadProgress?: UploadProgressItem[];
   onClose: () => void;
   onSubmit: (
@@ -60,7 +56,6 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
   const [description, setDescription] = useState('');
   const [problemStatement, setProblemStatement] = useState('');
   const [status, setStatus] = useState<ProjectStatus>(defaultStatus);
-  const [priority, setPriority] = useState<ProjectPriority>('medium');
   const [progressPercentage, setProgressPercentage] = useState<number>(0);
   const [currentMilestone, setCurrentMilestone] = useState('');
   const [progressDescription, setProgressDescription] = useState('');
@@ -89,7 +84,6 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
       setDescription(initialProject.description);
       setProblemStatement(initialProject.problemStatement);
       setStatus(initialProject.status);
-      setPriority(getProjectPriority(initialProject));
       setProgressPercentage(clampProgress(initialProject.progressPercentage));
       setCurrentMilestone(initialProject.currentMilestone ?? '');
       setProgressDescription(initialProject.progressDescription ?? '');
@@ -110,7 +104,6 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
       setDescription(sourceIdea.description);
       setProblemStatement(sourceIdea.problemStatement);
       setStatus('upcoming');
-      setPriority('medium');
       setProgressPercentage(0);
       setCurrentMilestone('');
       setProgressDescription('');
@@ -131,7 +124,6 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
       setDescription('');
       setProblemStatement('');
       setStatus(defaultStatus);
-      setPriority('medium');
       setProgressPercentage(defaultStatus === 'completed' ? 100 : 0);
       setCurrentMilestone('');
       setProgressDescription('');
@@ -264,7 +256,6 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
           description,
           problemStatement,
           status,
-          priority,
           progressPercentage: clampProgress(progressPercentage),
           currentMilestone,
           progressDescription,
@@ -349,8 +340,8 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
             </div>
           )}
 
-          {/* Title, Status & Priority */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          {/* Title & Status */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label
                 htmlFor="proj-title"
@@ -397,27 +388,6 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                 {PROJECT_STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>
                     {STATUS_META[st].label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="proj-priority"
-                className="block text-sm font-medium text-slate-700 mb-1.5"
-              >
-                Priority
-              </label>
-              <select
-                id="proj-priority"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as ProjectPriority)}
-                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-              >
-                {PROJECT_PRIORITY_OPTIONS.map((pr) => (
-                  <option key={pr} value={pr}>
-                    {PRIORITY_META[pr].label}
                   </option>
                 ))}
               </select>
@@ -720,7 +690,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
             label="Technologies Used"
             items={technologies}
             onChange={setTechnologies}
-            placeholder="e.g., TypeScript, React, PostgreSQL (press Enter or comma)"
+            placeholder="Enter technology name"
             maxItems={LIMITS.TECH_MAX_ITEMS}
             maxItemLen={LIMITS.TECH_ITEM_MAX}
             suggestions={techSuggestions}

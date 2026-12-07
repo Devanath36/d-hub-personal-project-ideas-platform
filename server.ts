@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -72,12 +73,11 @@ function decodeBase64Url(segment: string): Buffer {
   return Buffer.from(normalized + '='.repeat(padLen), 'base64');
 }
 
-type AccountRole = 'admin' | 'demo' | 'member';
+type AccountRole = 'admin' | 'member';
 
 interface AccountPermissions {
   role: AccountRole;
   isAdmin: boolean;
-  isDemo: boolean;
   canManageProjects: boolean;
   canManageIdeas: boolean;
   canManageWorkflowBoard: boolean;
@@ -94,25 +94,14 @@ function getPrimaryAdminEmail(): string {
   return DEFAULT_PRIMARY_EMAIL;
 }
 
-function getDemoAccountEmail(): string {
-  const configured = process.env.DHUB_DEMO_EMAIL?.trim().toLowerCase();
-  if (configured && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configured)) {
-    return configured;
-  }
-  const mapLookup = resolveConfiguredUserId('deva@demoacc');
-  return mapLookup || '';
-}
-
 function getAccountPermissions(email?: string): AccountPermissions {
   const normalized = (email || '').trim().toLowerCase();
   const primaryEmail = getPrimaryAdminEmail();
-  const demoEmail = getDemoAccountEmail();
 
   if (normalized && normalized === primaryEmail) {
     return {
       role: 'admin',
       isAdmin: true,
-      isDemo: false,
       canManageProjects: true,
       canManageIdeas: true,
       canManageWorkflowBoard: true,
@@ -122,24 +111,9 @@ function getAccountPermissions(email?: string): AccountPermissions {
     };
   }
 
-  if (normalized && demoEmail && normalized === demoEmail) {
-    return {
-      role: 'demo',
-      isAdmin: false,
-      isDemo: true,
-      canManageProjects: true,
-      canManageIdeas: true,
-      canManageWorkflowBoard: true,
-      canUseAssistant: true,
-      canManageAppSettings: false,
-      canManageAccountSettings: false,
-    };
-  }
-
   return {
     role: 'member',
     isAdmin: false,
-    isDemo: false,
     canManageProjects: true,
     canManageIdeas: true,
     canManageWorkflowBoard: true,
@@ -271,7 +245,7 @@ function requirePrimaryAdmin(
   if (!req.firebaseUser?.permissions.isAdmin) {
     res.status(403).json({
       error:
-        'Administrator privileges required. Demo and standard accounts cannot access primary workspace settings.',
+        'Administrator privileges required. Only the primary administrator can access primary workspace settings.',
     });
     return;
   }
@@ -316,7 +290,7 @@ Your sole mission:
 - Compare two or more saved projects supplied inside [Selected Projects Data].
 - Compare them thoroughly across:
   1. Executive Summary & Overall Recommendation
-  2. Structured Comparison Table (Markdown table covering Status, Priority, Progress %, Objectives, Core Tech Stack, Target Completion Date)
+  2. Structured Comparison Table (Markdown table covering Status, Progress %, Objectives, Core Tech Stack, Target Completion Date)
   3. Objectives & Problem Statements
   4. Features & Scope Differences
   5. Technology Stack Analysis
@@ -616,26 +590,7 @@ function resolveLoginUsernameOrEmail(rawIdentifier: string): ResolvedLoginAccoun
     };
   }
 
-  // 2. Demo Account username mapping (handles non-TLD username deva@demoacc safely)
-  if (lower === 'deva@demoacc') {
-    const demoEmail = getDemoAccountEmail();
-    if (!demoEmail) {
-      return {
-        resolved: false,
-        status: 503,
-        error:
-          'Demo Account is not linked to a verified Firebase Auth email yet. Create a demo user in Firebase Console and set DHUB_DEMO_EMAIL in Settings > Secrets.',
-      };
-    }
-    return {
-      resolved: true,
-      email: demoEmail,
-      accountType: 'demo',
-      username: 'deva@demoacc',
-    };
-  }
-
-  // 3. Optional server-side handle map (DHUB_USER_ID_MAP)
+  // 2. Optional server-side handle map (DHUB_USER_ID_MAP)
   const customMapped = resolveConfiguredUserId(trimmed);
   if (customMapped) {
     return {
@@ -646,7 +601,7 @@ function resolveLoginUsernameOrEmail(rawIdentifier: string): ResolvedLoginAccoun
     };
   }
 
-  // 4. Direct standard email address
+  // 3. Direct standard email address
   if (trimmed.includes('@')) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       return {
@@ -667,7 +622,7 @@ function resolveLoginUsernameOrEmail(rawIdentifier: string): ResolvedLoginAccoun
     resolved: false,
     status: 404,
     error:
-      'User ID not recognized. Sign in with Devanath2026, deva@demoacc, or your Firebase account email address.',
+      'User ID not recognized. Sign in with Devanath2026 or your Firebase account email address.',
   };
 }
 
@@ -764,22 +719,6 @@ async function startServer() {
       features: {
         smsMfaEnabled: SMS_MFA_ENABLED,
       },
-    });
-  });
-
-  app.get('/api/auth/demo-status', (_req: Request, res: Response) => {
-    res.json({
-      authProvider: 'firebase',
-      demoAccounts: [
-        {
-          role: 'demo',
-          label: 'Backup Demo Account',
-          username: 'deva@demoacc',
-          configured: Boolean(getDemoAccountEmail()),
-        },
-      ],
-      unconfiguredRoles: ['seller', 'customer', 'operator'],
-      primaryProtected: true,
     });
   });
 
@@ -893,15 +832,6 @@ async function startServer() {
         return;
       }
 
-      if (resolved.accountType === 'demo') {
-        res.status(403).json({
-          sent: false,
-          error:
-            'The Demo Account is a secondary backup login managed by the workspace administrator. Use Forgot Password with your Primary User ID (Devanath2026) or Primary email to recover Primary account access.',
-        });
-        return;
-      }
-
       if (!FIREBASE_WEB_API_KEY) {
         res.status(503).json({
           sent: false,
@@ -971,7 +901,6 @@ async function startServer() {
         email: user.email || '',
         role: user.permissions.role,
         permissions: user.permissions,
-        demoEmailConfigured: Boolean(getDemoAccountEmail()),
         features: {
           smsMfaEnabled: SMS_MFA_ENABLED,
         },
@@ -986,9 +915,7 @@ async function startServer() {
     (req: AuthedRequest, res: Response) => {
       res.json({
         primaryUsername: 'Devanath2026',
-        demoUsername: 'deva@demoacc',
         primaryEmail: getPrimaryAdminEmail(),
-        demoConfigured: Boolean(getDemoAccountEmail()),
         firebaseProjectId: FIREBASE_PROJECT_ID,
         verifiedAdminUid: req.firebaseUser!.uid,
       });
@@ -1698,10 +1625,31 @@ async function startServer() {
     }
   );
 
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
+    const allowedDevHosts = ['.run.app', 'localhost', '127.0.0.1'];
+    if (process.env.APP_URL) {
+      try {
+        const appHost = new URL(process.env.APP_URL).hostname;
+        if (appHost && !allowedDevHosts.includes(appHost)) {
+          allowedDevHosts.push(appHost);
+        }
+      } catch {
+        // Ignore malformed APP_URL
+      }
+    }
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: {
+          server: httpServer,
+        },
+        allowedHosts: allowedDevHosts,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1714,7 +1662,7 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(
       `DevTrack server listening on port ${port} (model=${GEMINI_MODEL}, geminiConfigured=${isGeminiConfigured()})`
     );

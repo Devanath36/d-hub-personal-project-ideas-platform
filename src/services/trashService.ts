@@ -19,7 +19,6 @@ import {
   LIMITS,
   PersonalNote,
   Project,
-  ProjectPriority,
   ProjectStatus,
   TrashRecord,
   TrashRecordType,
@@ -252,11 +251,6 @@ export async function restoreFromTrash(
     const status: ProjectStatus = PROJECT_STATUS_OPTIONS.includes(rawStatus)
       ? rawStatus
       : 'in_progress';
-    const rawPriority = String(p.priority ?? 'medium') as ProjectPriority;
-    const priority: ProjectPriority =
-      rawPriority === 'high' || rawPriority === 'medium' || rawPriority === 'low'
-        ? rawPriority
-        : 'medium';
 
     const rawSourceIdeaId = String(p.sourceIdeaId ?? '').trim().slice(0, 128);
     const sourceIdeaId =
@@ -274,7 +268,6 @@ export async function restoreFromTrash(
         String(p.problemStatement ?? '').trim().slice(0, LIMITS.PROBLEM_MAX) ||
         'Restored from Trash',
       status,
-      priority,
       progressPercentage: clampProgress(
         typeof p.progressPercentage === 'number' ? p.progressPercentage : 0
       ),

@@ -4,10 +4,8 @@ import { Project, ProjectStatus } from '../types';
 import {
   STATUS_META,
   getDisplayProgress,
-  getProjectPriority,
 } from '../utils/validation';
 import { StatusIndicator } from './StatusIndicator';
-import { PriorityBadge } from './PriorityBadge';
 
 type KanbanStatus = 'upcoming' | 'in_progress' | 'completed' | 'dropped';
 
@@ -78,7 +76,6 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
 
   const renderCard = (project: Project) => {
     const progress = getDisplayProgress(project);
-    const priority = getProjectPriority(project);
     const isBusy = updatingId === project.id;
 
     return (
@@ -100,16 +97,13 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
             : 'hover:border-slate-300'
         }`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => onSelectProject(project.id)}
-            className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600 transition-colors cursor-pointer line-clamp-2 flex-1"
-          >
-            {project.title}
-          </button>
-          <PriorityBadge priority={priority} compact />
-        </div>
+        <button
+          type="button"
+          onClick={() => onSelectProject(project.id)}
+          className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600 transition-colors cursor-pointer line-clamp-2 w-full"
+        >
+          {project.title}
+        </button>
 
         {/* Progress Bar */}
         <div>

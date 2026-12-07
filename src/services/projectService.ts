@@ -19,16 +19,13 @@ import {
   LIMITS,
   Project,
   ProjectFormInput,
-  ProjectPriority,
   ProjectStatus,
   UploadProgressItem,
 } from '../types';
 import {
-  PRIORITY_META,
   STATUS_META,
   clampProgress,
   formatIsoDate,
-  getProjectPriority,
   getTimestampMs,
   getTodayIsoDate,
   normalizeOptionalDateInput,
@@ -77,7 +74,6 @@ function normalizeProjectPayload(
     description: input.description.trim().slice(0, LIMITS.DESCRIPTION_MAX),
     problemStatement: input.problemStatement.trim().slice(0, LIMITS.PROBLEM_MAX),
     status: input.status,
-    priority: (input.priority || 'medium') as ProjectPriority,
     progressPercentage: nextProgress,
     currentMilestone: nextMilestone,
     progressDescription: nextProgressDesc,
@@ -120,21 +116,7 @@ export function subscribeProjects(
     q,
     (snapshot) => {
       const items: Project[] = snapshot.docs
-        .map((d) => {
-          const data = d.data() as Omit<Project, 'id'>;
-          return {
-            id: d.id,
-            ...data,
-            priority: getProjectPriority({ priority: data.priority }),
-            progressPercentage: clampProgress(data.progressPercentage),
-            currentMilestone: data.currentMilestone ?? '',
-            progressDescription: data.progressDescription ?? '',
-            progressUpdatedAt: data.progressUpdatedAt ?? '',
-            startDate: data.startDate ?? '',
-            expectedCompletionDate: data.expectedCompletionDate ?? '',
-            actualCompletionDate: data.actualCompletionDate ?? '',
-          };
-        })
+        .map((d) => normalizeProjectDoc(d.id, d.data() as Omit<Project, 'id'>))
         .sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
       onData(items);
     },
@@ -150,12 +132,12 @@ export function subscribeProjects(
 
 function normalizeProjectDoc(
   id: string,
-  data: Omit<Project, 'id'>
+  rawData: Omit<Project, 'id'> & { priority?: unknown }
 ): Project {
+  const { priority: _legacyPriority, ...data } = rawData;
   return {
     id,
     ...data,
-    priority: getProjectPriority({ priority: data.priority }),
     progressPercentage: clampProgress(data.progressPercentage),
     currentMilestone: data.currentMilestone ?? '',
     progressDescription: data.progressDescription ?? '',
@@ -334,7 +316,6 @@ export async function updateProject(
       description: payload.description,
       problemStatement: payload.problemStatement,
       status: payload.status,
-      priority: payload.priority,
       progressPercentage: payload.progressPercentage,
       currentMilestone: payload.currentMilestone,
       progressDescription: payload.progressDescription,
@@ -418,8 +399,6 @@ export async function updateProject(
 
   const prevStatus = previousProject.status;
   const nextStatus = payload.status;
-  const prevPriority = getProjectPriority(previousProject);
-  const nextPriority = payload.priority;
   const prevProgress = clampProgress(previousProject.progressPercentage);
   const nextProgress = payload.progressPercentage;
   const prevDeadline = previousProject.expectedCompletionDate ?? '';
@@ -449,7 +428,6 @@ export async function updateProject(
     otherFieldsChanged ||
     (prevStatus === nextStatus &&
       prevDeadline === nextDeadline &&
-      prevPriority === nextPriority &&
       prevProgress === nextProgress)
   ) {
     await recordActivity(ownerId, {
@@ -459,19 +437,6 @@ export async function updateProject(
       entityType: 'project',
       entityId: projectId,
       entityName: payload.title,
-    });
-  }
-
-  if (prevPriority !== nextPriority) {
-    await recordActivity(ownerId, {
-      activityType: 'project_priority_changed',
-      title: 'Project Priority Changed',
-      description: `Changed priority for "${payload.title}" from ${PRIORITY_META[prevPriority].label} to ${PRIORITY_META[nextPriority].label}.`,
-      entityType: 'project',
-      entityId: projectId,
-      entityName: payload.title,
-      previousValue: PRIORITY_META[prevPriority].label,
-      newValue: PRIORITY_META[nextPriority].label,
     });
   }
 
@@ -621,36 +586,6 @@ export async function updateProjectStatus(
       });
     }
   }
-}
-
-export async function updateProjectPriority(
-  ownerId: string,
-  project: Project,
-  priority: ProjectPriority
-): Promise<void> {
-  const prevPriority = getProjectPriority(project);
-  if (prevPriority === priority) return;
-
-  const path = `projects/${project.id}`;
-  try {
-    await updateDoc(doc(db, 'projects', project.id), {
-      priority,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-
-  await recordActivity(ownerId, {
-    activityType: 'project_priority_changed',
-    title: 'Project Priority Changed',
-    description: `Changed priority for "${project.title}" from ${PRIORITY_META[prevPriority].label} to ${PRIORITY_META[priority].label}.`,
-    entityType: 'project',
-    entityId: project.id,
-    entityName: project.title,
-    previousValue: PRIORITY_META[prevPriority].label,
-    newValue: PRIORITY_META[priority].label,
-  });
 }
 
 export async function updateProjectProgress(

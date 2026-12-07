@@ -11,7 +11,12 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase';
+import {
+  auth,
+  githubProvider,
+  googleProvider,
+  linkedinProvider,
+} from '../firebase';
 import { AccountPermissions, AuthSessionInfo } from '../types';
 import {
   SMS_MFA_ENABLED,
@@ -24,7 +29,6 @@ import {
 const REMEMBER_ME_STORAGE_KEY = 'dhub_remember_me';
 
 export const PRIMARY_ADMIN_USERNAME = 'Devanath2026';
-export const DEMO_ACCOUNT_USERNAME = 'deva@demoacc';
 
 export class MfaChallengeRequiredError extends Error {
   resolver: MultiFactorResolver;
@@ -73,14 +77,21 @@ export function isEmailFormat(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-export function isKnownUsernameHandle(value: string): boolean {
+export function isKnownUsernameHandle(
+  value: string,
+  extraHandles: string[] = []
+): boolean {
   const lower = value.trim().toLowerCase();
-  return lower === 'devanath2026' || lower === 'deva@demoacc';
+  if (lower === 'devanath2026') {
+    return true;
+  }
+  return extraHandles.some((h) => h.trim().toLowerCase() === lower);
 }
 
 export function validateLoginInputs(
   identifier: string,
-  password: string
+  password: string,
+  extraHandles: string[] = []
 ): { identifierError?: string; passwordError?: string } {
   const errors: { identifierError?: string; passwordError?: string } = {};
   const trimmedId = identifier.trim();
@@ -89,7 +100,7 @@ export function validateLoginInputs(
     errors.identifierError = 'Please enter your User ID or email address.';
   } else if (
     trimmedId.includes('@') &&
-    !isKnownUsernameHandle(trimmedId) &&
+    !isKnownUsernameHandle(trimmedId, extraHandles) &&
     !isEmailFormat(trimmedId)
   ) {
     errors.identifierError = 'Please enter a valid email address or User ID.';
@@ -106,7 +117,10 @@ export function validateLoginInputs(
   return errors;
 }
 
-export function mapFirebaseAuthError(err: unknown): string {
+export function mapFirebaseAuthError(
+  err: unknown,
+  providerLabel?: string
+): string {
   const code =
     typeof err === 'object' &&
     err !== null &&
@@ -134,6 +148,8 @@ export function mapFirebaseAuthError(err: unknown): string {
     return mapMfaError(err);
   }
 
+  const label = providerLabel || 'Social';
+
   switch (code) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
@@ -148,13 +164,21 @@ export function mapFirebaseAuthError(err: unknown): string {
     case 'auth/network-request-failed':
       return 'Network connection failed. Please check your internet connection and try again.';
     case 'auth/popup-closed-by-user':
-      return 'Google sign-in was cancelled before completion.';
+      return `${providerLabel || 'Google'} sign-in was cancelled before completion.`;
     case 'auth/cancelled-popup-request':
-      return 'Another Google sign-in window is already open.';
+      return `Another ${providerLabel || 'Google'} sign-in window is already open.`;
     case 'auth/popup-blocked':
-      return 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
+      return `Your browser blocked the ${providerLabel || 'Google'} sign-in popup. Please allow popups for this site and try again.`;
     case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not yet enabled in Firebase Console for this project. Use Google Sign-In or enable Email/Password under Authentication > Sign-in method.';
+    case 'auth/configuration-not-found':
+    case 'auth/invalid-oauth-provider':
+      if (providerLabel === 'GitHub') {
+        return 'GitHub Sign-In is not enabled in Firebase Console yet. Enable GitHub under Authentication > Sign-in method with your GitHub OAuth Client ID & Secret, and add the Firebase auth handler callback URL in GitHub Developer Settings.';
+      }
+      if (providerLabel === 'LinkedIn') {
+        return 'LinkedIn Sign-In (OIDC provider "oidc.linkedin") is not enabled in Firebase Console yet. Enable OpenID Connect (Identity Platform) under Authentication > Sign-in method with Provider ID "oidc.linkedin", Issuer "https://www.linkedin.com/oauth", and your LinkedIn Client ID & Secret.';
+      }
+      return 'Email/Password sign-in is not yet enabled in Firebase Console for this project. Use Continue with Google or enable Email/Password under Authentication > Sign-in method.';
     case 'auth/unauthorized-domain':
       return 'This app domain is not yet added to Firebase Authorized Domains. Add this hostname under Firebase Console > Authentication > Settings > Authorized domains.';
     case 'auth/expired-action-code':
@@ -165,7 +189,7 @@ export function mapFirebaseAuthError(err: unknown): string {
     case 'auth/email-already-in-use':
       return 'An account with this email address already exists.';
     case 'auth/account-exists-with-different-credential':
-      return 'An account already exists with the same email using a different sign-in method. Try signing in with Google or resetting your password.';
+      return `${label} sign-in returned an email that is already registered under a different sign-in method (such as Google). Please sign in with your existing method.`;
     case 'auth/requires-recent-login':
       return 'Please sign out and sign in again to complete this security action.';
     default:
@@ -236,7 +260,37 @@ export async function signInWithGoogleAccount(
     if (SMS_MFA_ENABLED && isMultiFactorRequiredError(err)) {
       throw new MfaChallengeRequiredError(extractMfaResolver(auth, err));
     }
-    throw new Error(mapFirebaseAuthError(err));
+    throw new Error(mapFirebaseAuthError(err, 'Google'));
+  }
+}
+
+export async function signInWithGitHubAccount(
+  rememberMe: boolean
+): Promise<User> {
+  await applyAuthPersistence(rememberMe);
+  try {
+    const cred = await signInWithPopup(auth, githubProvider);
+    return cred.user;
+  } catch (err) {
+    if (SMS_MFA_ENABLED && isMultiFactorRequiredError(err)) {
+      throw new MfaChallengeRequiredError(extractMfaResolver(auth, err));
+    }
+    throw new Error(mapFirebaseAuthError(err, 'GitHub'));
+  }
+}
+
+export async function signInWithLinkedInAccount(
+  rememberMe: boolean
+): Promise<User> {
+  await applyAuthPersistence(rememberMe);
+  try {
+    const cred = await signInWithPopup(auth, linkedinProvider);
+    return cred.user;
+  } catch (err) {
+    if (SMS_MFA_ENABLED && isMultiFactorRequiredError(err)) {
+      throw new MfaChallengeRequiredError(extractMfaResolver(auth, err));
+    }
+    throw new Error(mapFirebaseAuthError(err, 'LinkedIn'));
   }
 }
 
@@ -312,26 +366,6 @@ function isSessionRevokedFirebaseError(err: unknown): boolean {
   );
 }
 
-export interface DemoAccountStatusResponse {
-  authProvider: 'firebase';
-  demoAccounts: Array<{
-    role: string;
-    label: string;
-    username: string;
-    configured: boolean;
-  }>;
-  unconfiguredRoles: string[];
-  primaryProtected: boolean;
-}
-
-export async function fetchDemoAccountStatus(): Promise<DemoAccountStatusResponse> {
-  const resp = await fetch('/api/auth/demo-status', { method: 'GET' });
-  if (!resp.ok) {
-    throw new Error('Unable to inspect demo account availability.');
-  }
-  return (await resp.json()) as DemoAccountStatusResponse;
-}
-
 export async function fetchAuthSession(user: User): Promise<AuthSessionInfo> {
   const callSession = async (forceRefresh: boolean) => {
     let token = '';
@@ -379,7 +413,6 @@ export async function fetchAuthSession(user: User): Promise<AuthSessionInfo> {
     email: payload.email || user.email || '',
     role: payload.role,
     permissions: payload.permissions,
-    demoEmailConfigured: Boolean(payload.demoEmailConfigured),
     features: payload.features ?? { smsMfaEnabled: SMS_MFA_ENABLED },
   };
 }
@@ -396,9 +429,7 @@ export async function checkActiveSessionHealth(user: User): Promise<void> {
 
 export async function fetchAdminWorkspaceStatus(user: User): Promise<{
   primaryUsername: string;
-  demoUsername: string;
   primaryEmail: string;
-  demoConfigured: boolean;
   firebaseProjectId: string;
   verifiedAdminUid: string;
 }> {
@@ -412,9 +443,7 @@ export async function fetchAdminWorkspaceStatus(user: User): Promise<{
 
   const payload = (await resp.json().catch(() => ({}))) as {
     primaryUsername?: string;
-    demoUsername?: string;
     primaryEmail?: string;
-    demoConfigured?: boolean;
     firebaseProjectId?: string;
     verifiedAdminUid?: string;
     error?: string;
@@ -428,9 +457,7 @@ export async function fetchAdminWorkspaceStatus(user: User): Promise<{
 
   return {
     primaryUsername: payload.primaryUsername || PRIMARY_ADMIN_USERNAME,
-    demoUsername: payload.demoUsername || DEMO_ACCOUNT_USERNAME,
     primaryEmail: payload.primaryEmail || user.email || '',
-    demoConfigured: Boolean(payload.demoConfigured),
     firebaseProjectId: payload.firebaseProjectId || '',
     verifiedAdminUid: payload.verifiedAdminUid || user.uid,
   };
@@ -440,7 +467,6 @@ export function getRestrictedDefaultPermissions(): AccountPermissions {
   return {
     role: 'member',
     isAdmin: false,
-    isDemo: false,
     canManageProjects: true,
     canManageIdeas: true,
     canManageWorkflowBoard: true,

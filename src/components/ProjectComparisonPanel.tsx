@@ -41,7 +41,7 @@ interface ProjectComparisonPanelProps {
 
 const QUICK_COMPARISON_PROMPTS = [
   'Compare all selected projects across objectives, features, technology stacks, strengths, weaknesses, and key differences with a structured comparison matrix.',
-  'Which of these selected projects has the strongest architecture and highest execution priority right now, and why?',
+  'Which of these selected projects has the strongest architecture and execution readiness right now, and why?',
   'Identify overlapping components, shared technologies, and maintenance risks across these projects.',
 ];
 

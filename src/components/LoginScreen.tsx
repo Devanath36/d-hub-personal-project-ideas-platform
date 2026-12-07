@@ -1,35 +1,29 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   AlertCircle,
   ArrowLeft,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Copy,
   Eye,
   EyeOff,
   Loader2,
   Lock,
   Mail,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import {
-  DEMO_ACCOUNT_USERNAME,
-  DemoAccountStatusResponse,
-  fetchDemoAccountStatus,
   loadRememberMePreference,
   requestPasswordReset,
   saveRememberMePreference,
+  signInWithGitHubAccount,
   signInWithGoogleAccount,
   signInWithIdentifierAndPassword,
+  signInWithLinkedInAccount,
   validateLoginInputs,
 } from '../services/authService';
 import { DHubLogo } from './DHubLogo';
 import { FooterCopyright } from './FooterCopyright';
 import { FuturisticBackdrop } from './FuturisticBackdrop';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginScreenProps {
   onBackToWelcome: () => void;
@@ -39,6 +33,7 @@ interface LoginScreenProps {
 }
 
 type AuthScreenMode = 'signin' | 'forgot_password';
+type SigningProvider = 'password' | 'google' | 'github' | 'linkedin' | null;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onBackToWelcome,
@@ -50,18 +45,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [demoSelected, setDemoSelected] = useState(false);
-  const [demoPanelOpen, setDemoPanelOpen] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
-  const [demoStatus, setDemoStatus] = useState<DemoAccountStatusResponse | null>(
-    null
-  );
   const [rememberMe, setRememberMe] = useState<boolean>(() =>
     loadRememberMePreference()
   );
-
-  const passwordInputRef = useRef<HTMLInputElement | null>(null);
-  const identifierInputRef = useRef<HTMLInputElement | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<{
     identifier?: string;
@@ -72,101 +58,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     null
   );
 
-  const [signingInWithPassword, setSigningInWithPassword] = useState(false);
-  const [signingInWithGoogle, setSigningInWithGoogle] = useState(false);
+  const [signingInProvider, setSigningInProvider] =
+    useState<SigningProvider>(null);
   const [sendingReset, setSendingReset] = useState(false);
 
-  const isBusy =
-    signingInWithPassword || signingInWithGoogle || sendingReset;
+  const isBusy = signingInProvider !== null || sendingReset;
 
   const displayedError = authError || externalError;
-
-  useEffect(() => {
-    let active = true;
-    fetchDemoAccountStatus()
-      .then((data) => {
-        if (active) setDemoStatus(data);
-      })
-      .catch(() => {
-        // Non-blocking status check
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleRememberMeChange = (checked: boolean) => {
     setRememberMe(checked);
     saveRememberMePreference(checked);
-  };
-
-  const handleCopyDemoUserId = async () => {
-    try {
-      await navigator.clipboard.writeText(DEMO_ACCOUNT_USERNAME);
-      setCopiedId(true);
-      window.setTimeout(() => setCopiedId(false), 1800);
-    } catch {
-      // Clipboard blocked in restricted browser frame
-    }
-  };
-
-  const handleSelectDemoAccount = () => {
-    setMode('signin');
-    setDemoSelected(true);
-    setDemoPanelOpen(true);
-    setIdentifier(DEMO_ACCOUNT_USERNAME);
-    setPassword('');
-    setShowPassword(false);
-    setFieldErrors({});
-    setAuthError(null);
-    setResetSuccessMessage(null);
-    window.setTimeout(() => {
-      passwordInputRef.current?.focus();
-    }, 30);
-  };
-
-  const handleClearDemoAccount = () => {
-    setDemoSelected(false);
-    setIdentifier('');
-    setPassword('');
-    setFieldErrors({});
-    setAuthError(null);
-    window.setTimeout(() => {
-      identifierInputRef.current?.focus();
-    }, 30);
-  };
-
-  const handleDemoActionSignIn = async () => {
-    if (identifier.trim().toLowerCase() !== DEMO_ACCOUNT_USERNAME || !password) {
-      handleSelectDemoAccount();
-      return;
-    }
-    setAuthError(null);
-    setResetSuccessMessage(null);
-    const validation = validateLoginInputs(DEMO_ACCOUNT_USERNAME, password);
-    if (validation.passwordError) {
-      setFieldErrors({ password: validation.passwordError });
-      passwordInputRef.current?.focus();
-      return;
-    }
-    setFieldErrors({});
-    setSigningInWithPassword(true);
-    try {
-      const signedInUser = await signInWithIdentifierAndPassword(
-        DEMO_ACCOUNT_USERNAME,
-        password,
-        rememberMe
-      );
-      await onAuthSuccess?.(signedInUser);
-    } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to sign in with the Demo Account.'
-      );
-    } finally {
-      setSigningInWithPassword(false);
-    }
   };
 
   const handlePasswordSignIn = async (e: React.FormEvent) => {
@@ -184,7 +86,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
 
     setFieldErrors({});
-    setSigningInWithPassword(true);
+    setSigningInProvider('password');
     try {
       const signedInUser = await signInWithIdentifierAndPassword(
         identifier,
@@ -199,26 +101,39 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           : 'Unable to sign in. Please check your credentials and try again.'
       );
     } finally {
-      setSigningInWithPassword(false);
+      setSigningInProvider(null);
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleSocialSignIn = async (
+    provider: 'google' | 'github' | 'linkedin'
+  ) => {
     setAuthError(null);
     setResetSuccessMessage(null);
     setFieldErrors({});
-    setSigningInWithGoogle(true);
+    setSigningInProvider(provider);
     try {
-      const signedInUser = await signInWithGoogleAccount(rememberMe);
+      const signedInUser =
+        provider === 'google'
+          ? await signInWithGoogleAccount(rememberMe)
+          : provider === 'github'
+            ? await signInWithGitHubAccount(rememberMe)
+            : await signInWithLinkedInAccount(rememberMe);
       await onAuthSuccess?.(signedInUser);
     } catch (err) {
+      const label =
+        provider === 'google'
+          ? 'Google'
+          : provider === 'github'
+            ? 'GitHub'
+            : 'LinkedIn';
       setAuthError(
         err instanceof Error
           ? err.message
-          : 'Unable to complete Google Sign-In. Please try again.'
+          : `Unable to complete ${label} Sign-In. Please try again.`
       );
     } finally {
-      setSigningInWithGoogle(false);
+      setSigningInProvider(null);
     }
   };
 
@@ -250,14 +165,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const configuredDemoEntry = demoStatus?.demoAccounts?.[0];
-
   return (
     <div className="min-h-[100dvh] w-full flex flex-col relative overflow-x-clip text-slate-900">
       {withBackdrop && <FuturisticBackdrop variant="adaptive" />}
 
       {/* Top Minimal App Bar */}
-      <header className="relative z-10 w-full px-4 sm:px-8 h-16 flex items-center justify-between shrink-0 max-w-6xl mx-auto">
+      <header className="relative z-10 w-full px-4 sm:px-8 h-16 flex items-center justify-between gap-2 shrink-0 max-w-6xl mx-auto">
         <button
           type="button"
           onClick={onBackToWelcome}
@@ -266,6 +179,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <ArrowLeft className="w-4 h-4" />
           <span>Welcome</span>
         </button>
+        <PWAInstallButton variant="compact" />
       </header>
 
       {/* Centered Glassmorphism Authentication Card */}
@@ -282,11 +196,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <DHubLogo size="lg" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {mode === 'signin' ? 'Sign in to D Hub' : 'Reset your password'}
+              {mode === 'signin'
+                ? 'Sign in to D Hub Studios'
+                : 'Reset your password'}
             </h1>
+            {mode === 'signin' && (
+              <p className="mt-1 text-xs italic font-medium text-slate-500">
+                A Nexora Labs Creation
+              </p>
+            )}
             <p className="mt-1.5 text-sm text-slate-600">
               {mode === 'signin'
-                ? 'Welcome back. Sign in with Firebase Authentication to open your workspace.'
+                ? 'Plan. Build. Innovate. Sign in with Firebase Authentication to open your workspace.'
                 : 'Enter your User ID or registered email address to receive a Firebase reset link.'}
             </p>
           </div>
@@ -313,21 +234,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           {mode === 'signin' ? (
             <>
-              {demoSelected && (
-                <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-teal-50/90 border border-teal-200 flex items-center justify-between gap-2 text-xs text-teal-900">
-                  <span>
-                    Backup Demo Account selected. Enter your demo password below.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleClearDemoAccount}
-                    className="font-semibold text-teal-700 hover:underline shrink-0 cursor-pointer"
-                  >
-                    Switch
-                  </button>
-                </div>
-              )}
-
               <form
                 onSubmit={handlePasswordSignIn}
                 noValidate
@@ -341,7 +247,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     User ID or Email
                   </label>
                   <input
-                    ref={identifierInputRef}
                     id="dhub-login-id"
                     type="text"
                     name="identifier"
@@ -349,11 +254,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     disabled={isBusy}
                     value={identifier}
                     onChange={(e) => {
-                      const next = e.target.value;
-                      setIdentifier(next);
-                      setDemoSelected(
-                        next.trim().toLowerCase() === DEMO_ACCOUNT_USERNAME
-                      );
+                      setIdentifier(e.target.value);
                       if (fieldErrors.identifier) {
                         setFieldErrors((prev) => ({
                           ...prev,
@@ -384,7 +285,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </label>
                   <div className="relative">
                     <input
-                      ref={passwordInputRef}
                       id="dhub-login-password"
                       type={showPassword ? 'text' : 'password'}
                       name="password"
@@ -461,7 +361,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   disabled={isBusy}
                   className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 shadow-[0_8px_24px_rgba(79,70,229,0.28)] active:scale-[0.99] rounded-xl transition-all cursor-pointer disabled:opacity-60"
                 >
-                  {signingInWithPassword ? (
+                  {signingInProvider === 'password' ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span>Signing in...</span>
@@ -481,142 +381,108 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <div className="flex-1 border-t border-slate-200/90" />
               </div>
 
-              {/* Google Sign-In */}
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleGoogleSignIn}
-                className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300/90 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {signingInWithGoogle ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-                    <span>Connecting with Google...</span>
-                  </>
-                ) : (
-                  <>
-                    <svg
-                      className="w-4 h-4 shrink-0"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path
-                        fill="#4285F4"
-                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                      />
-                    </svg>
-                    <span>Continue with Google</span>
-                  </>
-                )}
-              </button>
-
-              {/* Demo Account Section */}
-              <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/90 overflow-hidden">
+              {/* Social OAuth Providers */}
+              <div className="space-y-2.5">
+                {/* Continue with Google */}
                 <button
                   type="button"
                   disabled={isBusy}
-                  aria-expanded={demoPanelOpen}
-                  onClick={() => setDemoPanelOpen((prev) => !prev)}
-                  className="w-full px-3.5 min-h-[42px] flex items-center justify-between gap-2 text-xs font-semibold text-slate-700 hover:bg-slate-100/80 transition-colors cursor-pointer disabled:opacity-50"
+                  onClick={() => handleSocialSignIn('google')}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300/90 hover:bg-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.04)] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Demo Account</span>
-                  </span>
-                  {demoPanelOpen ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
+                  {signingInProvider === 'google' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                      <span>Connecting with Google...</span>
+                    </>
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                    <>
+                      <svg
+                        className="w-4 h-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fill="#4285F4"
+                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                        />
+                      </svg>
+                      <span>Continue with Google</span>
+                    </>
                   )}
                 </button>
 
-                {demoPanelOpen && (
-                  <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200/70 space-y-2.5 text-xs">
-                    {/* Configured Demo Account */}
-                    <div className="p-2.5 rounded-lg bg-white border border-slate-200/80 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">
-                          Backup Demo Account
-                        </span>
-                        <span
-                          className={`text-[11px] font-medium ${
-                            configuredDemoEntry?.configured
-                              ? 'text-emerald-600'
-                              : 'text-amber-600'
-                          }`}
-                        >
-                          {configuredDemoEntry?.configured
-                            ? 'Configured'
-                            : 'Email Link Pending'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-1.5 rounded-md border border-slate-200/70">
-                        <div className="min-w-0">
-                          <span className="text-[11px] text-slate-500">
-                            User ID:{' '}
-                          </span>
-                          <span className="font-mono font-semibold text-slate-900">
-                            {DEMO_ACCOUNT_USERNAME}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleCopyDemoUserId}
-                          aria-label="Copy demo User ID"
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-100 cursor-pointer shrink-0"
-                        >
-                          {copiedId ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>Copy</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Password is not displayed in client code for security. Enter your configured demo password in the Password field, then click Demo Login.
-                      </p>
-
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={handleDemoActionSignIn}
-                        className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                {/* Continue with GitHub */}
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleSocialSignIn('github')}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300/90 hover:bg-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.04)] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {signingInProvider === 'github' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                      <span>Connecting with GitHub...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        className="w-4 h-4 shrink-0 text-[#181717]"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
                       >
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>
-                          {demoSelected && password
-                            ? 'Demo Login Now'
-                            : 'Select Demo User ID'}
-                        </span>
-                      </button>
-                    </div>
+                        <path
+                          fillRule="evenodd"
+                          clipRule="evenodd"
+                          d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+                        />
+                      </svg>
+                      <span>Continue with GitHub</span>
+                    </>
+                  )}
+                </button>
 
-                    {/* Transparent Role Availability Summary */}
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Primary Admin credentials are private and never exposed publicly. Additional roles (Seller, Customer, Operator) do not exist in this Firebase D Hub project.
-                    </p>
-                  </div>
-                )}
+                {/* Continue with LinkedIn */}
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleSocialSignIn('linkedin')}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300/90 hover:bg-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.04)] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {signingInProvider === 'linkedin' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                      <span>Connecting with LinkedIn...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        className="w-4 h-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fill="#0A66C2"
+                          d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"
+                        />
+                      </svg>
+                      <span>Continue with LinkedIn</span>
+                    </>
+                  )}
+                </button>
               </div>
             </>
           ) : (
@@ -645,7 +511,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         setFieldErrors({});
                       }
                     }}
-                    placeholder="Devanath2026 or email"
+                    placeholder="Enter User ID or email"
                     className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white/95 border border-slate-300/90 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
                 </div>
@@ -692,7 +558,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <div className="mt-5 pt-4 border-t border-slate-200/80 flex items-start gap-2 text-xs text-slate-500">
             <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
             <p>
-              Secured with Firebase Authentication. Primary password recovery uses Forgot Password above, and the Backup Demo Account stays strictly isolated from Primary data.
+              Secured with Firebase Authentication. Use Forgot Password above to recover password-based account access.
             </p>
           </div>
         </div>

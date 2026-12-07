@@ -40,7 +40,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       }`}
       role={isError ? 'alertdialog' : 'status'}
       aria-live="polite"
-      aria-label="Launching D Hub"
+      aria-label="Launching D Hub Studios"
     >
       <FuturisticBackdrop
         variant="cinematic"
@@ -187,12 +187,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </div>
 
         {/* Wordmark & Tagline Reveal */}
-        <h1 className="text-3xl sm:text-5xl font-bold tracking-[0.22em] text-white motion-safe:animate-[dhubWordmarkReveal_950ms_cubic-bezier(0.16,1,0.3,1)_1.65s_both]">
-          D HUB
+        <h1 className="text-2xl sm:text-4xl font-bold tracking-[0.18em] text-white motion-safe:animate-[dhubWordmarkReveal_950ms_cubic-bezier(0.16,1,0.3,1)_1.65s_both]">
+          D HUB STUDIOS
         </h1>
 
-        <p className="mt-3 text-[11px] sm:text-xs font-semibold tracking-[0.24em] text-blue-200/85 uppercase motion-safe:animate-[dhubSplashFade_850ms_cubic-bezier(0.16,1,0.3,1)_2.15s_both]">
-          ONE SPACE. EVERY IDEA. EVERY PROJECT.
+        <p className="mt-2 text-xs sm:text-sm italic font-medium text-slate-300 motion-safe:animate-[dhubSplashFade_850ms_cubic-bezier(0.16,1,0.3,1)_2.0s_both]">
+          A Nexora Labs Creation
+        </p>
+
+        <p className="mt-2 text-xs sm:text-sm font-semibold tracking-[0.16em] text-blue-200/90 motion-safe:animate-[dhubSplashFade_850ms_cubic-bezier(0.16,1,0.3,1)_2.15s_both]">
+          Plan. Build. Innovate.
         </p>
 
         {/* Technical Progress Bar & Status Indicator */}

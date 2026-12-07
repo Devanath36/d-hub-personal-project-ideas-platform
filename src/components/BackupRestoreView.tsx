@@ -199,7 +199,7 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
               Projects CSV
             </div>
             <p className="text-xs text-slate-500">
-              Includes status, priority, progress %, dates, links, and stack ({projects.length} rows).
+              Includes status, progress %, dates, links, and stack ({projects.length} rows).
             </p>
           </button>
 
