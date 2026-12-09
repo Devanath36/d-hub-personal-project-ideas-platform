@@ -6,6 +6,7 @@ import {
   getDisplayProgress,
 } from '../utils/validation';
 import { StatusIndicator } from './StatusIndicator';
+import { CircularMilestoneProgress } from './CircularMilestoneProgress';
 
 type KanbanStatus = 'upcoming' | 'in_progress' | 'completed' | 'dropped';
 
@@ -105,29 +106,15 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           {project.title}
         </button>
 
-        {/* Progress Bar */}
-        <div>
-          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
-            <span className="truncate">
-              {project.currentMilestone || 'Progress'}
-            </span>
-            <span className="font-mono tabular-nums font-semibold text-slate-700 shrink-0">
-              {progress}%
-            </span>
-          </div>
-          <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-            <div
-              style={{ width: `${progress}%` }}
-              className={`h-full transition-all duration-300 ${
-                project.status === 'completed'
-                  ? 'bg-emerald-600'
-                  : project.status === 'dropped'
-                    ? 'bg-slate-400'
-                    : 'bg-indigo-600'
-              }`}
-            />
-          </div>
-        </div>
+        {/* Circular Milestone Progress */}
+        <CircularMilestoneProgress
+          progress={progress}
+          status={project.status}
+          milestone={project.currentMilestone}
+          size="md"
+          showMilestoneLabel
+          className="w-full"
+        />
 
         {/* Tech tags */}
         {project.technologies.length > 0 && (

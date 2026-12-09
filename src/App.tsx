@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Clock,
   DatabaseBackup,
-  Film,
   FolderKanban,
   GitCompareArrows,
   Info,
@@ -26,6 +25,7 @@ import {
   MoreHorizontal,
   Plus,
   Search,
+  Shield,
   ShieldCheck,
   Trash2,
   UserCog,
@@ -88,6 +88,8 @@ import {
   streamGeneralChatMessage,
 } from './services/aiService';
 import {
+  clampProgress,
+  getDisplayProgress,
   getFriendlyErrorMessage,
   validateFileForUpload,
 } from './utils/validation';
@@ -102,6 +104,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen';
 import { SettingsProfileView } from './components/SettingsProfileView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { MilestoneConfettiOverlay } from './components/MilestoneConfettiOverlay';
 import {
   SPLASH_EXIT_DURATION_MS,
   computeStartupFrame,
@@ -113,7 +116,16 @@ import {
   getRestrictedDefaultPermissions,
   signOutCurrentUser,
 } from './services/authService';
+import { syncUserProfile } from './services/userProfileService';
 import { loadPrimaryWorkspaceSettings } from './services/workspaceSettingsService';
+
+function isStandalonePwaLaunch(): boolean {
+  if (typeof window === 'undefined') return false;
+  const matchStandalone = window.matchMedia?.('(display-mode: standalone)')?.matches;
+  const iosStandalone =
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return Boolean(matchStandalone || iosStandalone);
+}
 import { DashboardView } from './components/DashboardView';
 import { ProjectsListView } from './components/ProjectsListView';
 import { ProjectsTimelineView } from './components/ProjectsTimelineView';
@@ -124,7 +136,6 @@ import { IdeaDetailView } from './components/IdeaDetailView';
 import { IdeaFormModal } from './components/IdeaFormModal';
 import { AiChatPanel } from './components/AiChatPanel';
 import { ProjectComparisonPanel } from './components/ProjectComparisonPanel';
-import { AnimationStudioPanel } from './components/AnimationStudioPanel';
 import { ProjectCalendarView } from './components/ProjectCalendarView';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { KanbanBoardView } from './components/KanbanBoardView';
@@ -168,10 +179,10 @@ const VALID_NAV_SECTIONS = new Set<NavSection>([
   'projects_dropped',
   'ai_chat',
   'dbot_compare',
-  'ai_animation',
   'settings_profile',
   'settings_security',
   'settings_sessions',
+  'settings_permissions',
   'settings_about',
   'backup',
   'trash',
@@ -182,6 +193,7 @@ function parseHashNav(): NavSection | null {
   const raw = window.location.hash.replace(/^#\/?/, '').trim();
   if (raw === 'assistant') return 'ai_chat';
   if (raw === 'settings') return 'settings_profile';
+  if (raw === 'permissions') return 'settings_permissions';
   if (raw === 'about') return 'settings_about';
   if (raw === 'analytics' || raw === 'achievements' || raw === 'activities') {
     return 'dashboard';
@@ -226,6 +238,7 @@ function DevTrackWorkspace() {
   // Every full page refresh must strictly begin at Step 1 ('welcome') -> Step 2 ('login') -> 'authenticated'
   const [startupGate, setStartupGate] = useState<StartupGate>('welcome');
   const [loginNoticeError, setLoginNoticeError] = useState<string | null>(null);
+  const [verifyEmailNotice, setVerifyEmailNotice] = useState<string | null>(null);
   const [showLoginSuccessTransition, setShowLoginSuccessTransition] =
     useState(false);
   const [verificationTick, setVerificationTick] = useState(0);
@@ -282,6 +295,11 @@ function DevTrackWorkspace() {
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [uploadProgress, setUploadProgress] = useState<UploadProgressItem[]>([]);
+  const [confettiBurstKey, setConfettiBurstKey] = useState(0);
+
+  const triggerMilestoneConfetti = useCallback(() => {
+    setConfettiBurstKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     applyTheme('light');
@@ -435,6 +453,7 @@ function DevTrackWorkspace() {
           setAssistantContext({ ...DEFAULT_ASSISTANT_CONTEXT });
           setAccountPermissions(getRestrictedDefaultPermissions());
           setWorkspaceSubtitle('Personal Workspace');
+          setVerifyEmailNotice(null);
           setDataLoading(false);
           if (startupGateRef.current === 'authenticated') {
             setStartupGate('login');
@@ -445,6 +464,13 @@ function DevTrackWorkspace() {
           setChatMessages([]);
           setActiveDbotSessionId(createNewDbotSession().id);
           setAssistantContext({ ...DEFAULT_ASSISTANT_CONTEXT });
+          if (
+            firebaseUser.emailVerified &&
+            startupGateRef.current === 'welcome' &&
+            isStandalonePwaLaunch()
+          ) {
+            setStartupGate('authenticated');
+          }
         }
       },
       (err) => {
@@ -487,6 +513,8 @@ function DevTrackWorkspace() {
   useEffect(() => {
     if (!isVerifiedAuthenticated || !user) return;
     let active = true;
+
+    void syncUserProfile(user).catch(() => undefined);
 
     fetchAuthSession(user)
       .then((session) => {
@@ -532,66 +560,84 @@ function DevTrackWorkspace() {
   }, [isVerifiedAuthenticated, user]);
 
   // Explicit post-login handler from LoginScreen / VerifyEmailScreen enforcing role-based dashboard redirect
-  const handleAuthSuccess = useCallback(async (authenticatedUser: User) => {
-    setLoginNoticeError(null);
-    setUser(authenticatedUser);
-    setAuthReady(true);
-    setSelectedProjectId(null);
-    setSelectedIdeaId(null);
-    setMoreMenuOpen(false);
-    setFloatingChatOpen(false);
+  const handleAuthSuccess = useCallback(
+    async (
+      authenticatedUser: User,
+      meta?: { verificationEmailSent?: boolean; newlyRegistered?: boolean }
+    ) => {
+      setLoginNoticeError(null);
+      setUser(authenticatedUser);
+      setAuthReady(true);
+      setSelectedProjectId(null);
+      setSelectedIdeaId(null);
+      setMoreMenuOpen(false);
+      setFloatingChatOpen(false);
 
-    if (!authenticatedUser.emailVerified) {
-      setSessionSettled(true);
-      setStartupGate('authenticated');
-      return;
-    }
-
-    if (loginTransitionTimerRef.current !== null) {
-      window.clearTimeout(loginTransitionTimerRef.current);
-    }
-    setShowLoginSuccessTransition(true);
-    loginTransitionTimerRef.current = window.setTimeout(() => {
-      setShowLoginSuccessTransition(false);
-      loginTransitionTimerRef.current = null;
-    }, 750);
-
-    try {
-      const session = await fetchAuthSession(authenticatedUser);
-      setAccountPermissions(session.permissions);
-
-      if (session.permissions.isAdmin) {
-        const ws = await loadPrimaryWorkspaceSettings().catch(() => null);
-        setWorkspaceSubtitle(ws?.workspaceName || 'Admin Workspace');
-        setActiveNav(mapLandingSectionToNav(ws?.defaultLandingSection));
-      } else {
-        setWorkspaceSubtitle('Personal Workspace');
-        setActiveNav('dashboard');
-      }
-
-      setSessionSettled(true);
-      setStartupGate('authenticated');
-    } catch (err) {
-      if (loginTransitionTimerRef.current !== null) {
-        window.clearTimeout(loginTransitionTimerRef.current);
-        loginTransitionTimerRef.current = null;
-      }
-      setShowLoginSuccessTransition(false);
-
-      if (err instanceof SessionExpiredOrRevokedError) {
-        setLoginNoticeError(err.message);
-        setStartupGate('login');
-        void signOutCurrentUser();
+      if (!authenticatedUser.emailVerified) {
+        if (meta?.newlyRegistered) {
+          setVerifyEmailNotice(
+            meta.verificationEmailSent
+              ? `Account created! We sent a verification link to ${authenticatedUser.email || 'your email address'}. Please verify before opening your workspace.`
+              : 'Account created! Tap "Send Verification Email" below to verify your email address before continuing.'
+          );
+        } else {
+          setVerifyEmailNotice(null);
+        }
+        setSessionSettled(true);
+        setStartupGate('authenticated');
         return;
       }
 
-      setAccountPermissions(getRestrictedDefaultPermissions());
-      setWorkspaceSubtitle('Personal Workspace');
-      setActiveNav('dashboard');
-      setSessionSettled(true);
-      setStartupGate('authenticated');
-    }
-  }, []);
+      setVerifyEmailNotice(null);
+      void syncUserProfile(authenticatedUser).catch(() => undefined);
+
+      if (loginTransitionTimerRef.current !== null) {
+        window.clearTimeout(loginTransitionTimerRef.current);
+      }
+      setShowLoginSuccessTransition(true);
+      loginTransitionTimerRef.current = window.setTimeout(() => {
+        setShowLoginSuccessTransition(false);
+        loginTransitionTimerRef.current = null;
+      }, 750);
+
+      try {
+        const session = await fetchAuthSession(authenticatedUser);
+        setAccountPermissions(session.permissions);
+
+        if (session.permissions.isAdmin) {
+          const ws = await loadPrimaryWorkspaceSettings().catch(() => null);
+          setWorkspaceSubtitle(ws?.workspaceName || 'Admin Workspace');
+          setActiveNav(mapLandingSectionToNav(ws?.defaultLandingSection));
+        } else {
+          setWorkspaceSubtitle('Personal Workspace');
+          setActiveNav('dashboard');
+        }
+
+        setSessionSettled(true);
+        setStartupGate('authenticated');
+      } catch (err) {
+        if (loginTransitionTimerRef.current !== null) {
+          window.clearTimeout(loginTransitionTimerRef.current);
+          loginTransitionTimerRef.current = null;
+        }
+        setShowLoginSuccessTransition(false);
+
+        if (err instanceof SessionExpiredOrRevokedError) {
+          setLoginNoticeError(err.message);
+          setStartupGate('login');
+          void signOutCurrentUser();
+          return;
+        }
+
+        setAccountPermissions(getRestrictedDefaultPermissions());
+        setWorkspaceSubtitle('Personal Workspace');
+        setActiveNav('dashboard');
+        setSessionSettled(true);
+        setStartupGate('authenticated');
+      }
+    },
+    []
+  );
 
   // Throttled resume session health verification (keeps valid sessions across app switches; forces login if revoked/expired)
   useEffect(() => {
@@ -1019,7 +1065,6 @@ function DevTrackWorkspace() {
         items: [
           { id: 'ai_chat', label: 'AI Chat', icon: MessageSquare },
           { id: 'dbot_compare', label: 'D Bot Comparison', icon: GitCompareArrows },
-          { id: 'ai_animation', label: 'AI Animation Studio', icon: Film },
         ],
       },
       {
@@ -1040,6 +1085,7 @@ function DevTrackWorkspace() {
               ]
             : []),
           { id: 'settings_sessions', label: 'Active Sessions', icon: MonitorCheck },
+          { id: 'settings_permissions', label: 'Permissions', icon: Shield },
           { id: 'settings_about', label: 'About', icon: Info },
           { id: 'backup', label: 'Backup & Restore', icon: DatabaseBackup },
           {
@@ -1221,6 +1267,14 @@ function DevTrackWorkspace() {
   ) => {
     if (!user) return;
     setUploadProgress([]);
+    const nextProgress =
+      input.status === 'completed' ? 100 : clampProgress(input.progressPercentage);
+    const prevProgress =
+      projectModal.mode === 'edit' && projectModal.project
+        ? getDisplayProgress(projectModal.project)
+        : 0;
+    const reached100Now = nextProgress >= 100 && prevProgress < 100;
+
     try {
       if (projectModal.mode === 'edit' && projectModal.project) {
         await updateProject(
@@ -1232,7 +1286,12 @@ function DevTrackWorkspace() {
           handleUploadProgressUpdate,
           projectModal.project
         );
-        pushToast('success', 'Project updated successfully.');
+        if (reached100Now) {
+          triggerMilestoneConfetti();
+          pushToast('success', `Milestone reached 100% on "${input.title}"!`);
+        } else {
+          pushToast('success', 'Project updated successfully.');
+        }
         setProjectModal({ open: false, mode: 'create' });
       } else if (projectModal.mode === 'convert' && projectModal.sourceIdea) {
         const newId = await createProject(
@@ -1244,7 +1303,12 @@ function DevTrackWorkspace() {
           handleUploadProgressUpdate,
           projectModal.sourceIdea.title
         );
-        pushToast('success', 'Idea converted to project successfully.');
+        if (reached100Now) {
+          triggerMilestoneConfetti();
+          pushToast('success', `Idea converted & reached 100% on "${input.title}"!`);
+        } else {
+          pushToast('success', 'Idea converted to project successfully.');
+        }
         setProjectModal({ open: false, mode: 'create' });
         setActiveNav('projects_all');
         setSelectedIdeaId(null);
@@ -1258,7 +1322,12 @@ function DevTrackWorkspace() {
           undefined,
           handleUploadProgressUpdate
         );
-        pushToast('success', 'Project created successfully.');
+        if (reached100Now) {
+          triggerMilestoneConfetti();
+          pushToast('success', `Project "${input.title}" created at 100% completion!`);
+        } else {
+          pushToast('success', 'Project created successfully.');
+        }
         setProjectModal({ open: false, mode: 'create' });
         setActiveNav('projects_all');
         setSelectedProjectId(newId);
@@ -1278,9 +1347,19 @@ function DevTrackWorkspace() {
     if (!user) return;
     const target = projects.find((p) => p.id === projectId);
     if (!target) return;
+    const prevProgress = getDisplayProgress(target);
+    const nextProgress =
+      status === 'completed' ? 100 : clampProgress(target.progressPercentage);
+    const reached100Now = nextProgress >= 100 && prevProgress < 100;
+
     try {
       await updateProjectStatus(user.uid, target, status);
-      pushToast('success', 'Project status updated.');
+      if (reached100Now) {
+        triggerMilestoneConfetti();
+        pushToast('success', `"${target.title}" reached 100% completion!`);
+      } else {
+        pushToast('success', 'Project status updated.');
+      }
     } catch (err) {
       pushToast('error', getFriendlyErrorMessage(err));
     }
@@ -1297,9 +1376,24 @@ function DevTrackWorkspace() {
     if (!user) return;
     const target = projects.find((p) => p.id === projectId);
     if (!target) return;
+    const prevProgress = getDisplayProgress(target);
+    const nextProgress =
+      target.status === 'completed'
+        ? 100
+        : clampProgress(progress.progressPercentage);
+    const reached100Now = nextProgress >= 100 && prevProgress < 100;
+
     try {
       await updateProjectProgress(user.uid, target, progress);
-      pushToast('success', 'Project progress updated.');
+      if (reached100Now) {
+        triggerMilestoneConfetti();
+        const label = progress.currentMilestone.trim()
+          ? ` (${progress.currentMilestone.trim()})`
+          : '';
+        pushToast('success', `Milestone reached 100% on "${target.title}"${label}!`);
+      } else {
+        pushToast('success', 'Project progress updated.');
+      }
     } catch (err) {
       const msg = getFriendlyErrorMessage(err);
       pushToast('error', msg);
@@ -1694,6 +1788,7 @@ function DevTrackWorkspace() {
     return (
       <VerifyEmailScreen
         user={user}
+        initialNotice={verifyEmailNotice}
         onVerified={() => {
           setVerificationTick((v) => v + 1);
           void handleAuthSuccess(auth.currentUser ?? user);
@@ -1857,6 +1952,7 @@ function DevTrackWorkspace() {
           }
           onDeleteAttachment={handleDeleteSingleAttachment}
           onOpenIdea={openIdeaDetail}
+          onCelebrateMilestone={triggerMilestoneConfetti}
           onError={(msg) => pushToast('error', msg)}
         />
       );
@@ -2163,26 +2259,10 @@ function DevTrackWorkspace() {
             />
           </div>
         );
-      case 'ai_animation':
-        return (
-          <div className="space-y-4">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                AI Animation Studio
-              </h1>
-              <p className="text-sm text-slate-600 mt-1">
-                Create text-to-animation and image-to-animation clips with preview, history, and download.
-              </p>
-            </div>
-            <AnimationStudioPanel
-              onError={(msg) => pushToast('error', msg)}
-              onSuccess={(msg) => pushToast('success', msg)}
-            />
-          </div>
-        );
       case 'settings_profile':
       case 'settings_security':
       case 'settings_sessions':
+      case 'settings_permissions':
       case 'settings_about':
         return (
           <SettingsProfileView
@@ -2193,12 +2273,15 @@ function DevTrackWorkspace() {
                 ? 'security'
                 : activeNav === 'settings_sessions'
                   ? 'sessions'
-                  : activeNav === 'settings_about'
-                    ? 'about'
-                    : 'profile'
+                  : activeNav === 'settings_permissions'
+                    ? 'permissions'
+                    : activeNav === 'settings_about'
+                      ? 'about'
+                      : 'profile'
             }
             onSelectTab={(nextTab) => handleNavigate(nextTab)}
             onOpenNotifications={() => setNotificationsOpen(true)}
+            onRequestNotifications={handleEnableNotifications}
             onSignOut={handleSignOut}
             onProfileUpdated={() => setVerificationTick((v) => v + 1)}
             onWorkspaceNameChanged={(name) => setWorkspaceSubtitle(name)}
@@ -2212,9 +2295,7 @@ function DevTrackWorkspace() {
   const isOnFullAssistantPage =
     !selectedProject &&
     !selectedIdea &&
-    (activeNav === 'ai_chat' ||
-      activeNav === 'dbot_compare' ||
-      activeNav === 'ai_animation');
+    (activeNav === 'ai_chat' || activeNav === 'dbot_compare');
 
   const mobilePrimaryTabs: {
     id: NavSection;
@@ -2679,6 +2760,9 @@ function DevTrackWorkspace() {
           ))}
         </div>
       )}
+
+      {/* Celebratory Confetti Overlay on 100% Milestone Completion */}
+      <MilestoneConfettiOverlay burstKey={confettiBurstKey} />
     </div>
   );
 }

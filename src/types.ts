@@ -45,10 +45,10 @@ export type NavSection =
   | 'projects_dropped'
   | 'ai_chat'
   | 'dbot_compare'
-  | 'ai_animation'
   | 'settings_profile'
   | 'settings_security'
   | 'settings_sessions'
+  | 'settings_permissions'
   | 'settings_about'
   | 'backup'
   | 'trash';
@@ -103,6 +103,25 @@ export interface AuthSessionInfo {
   role: AccountRole;
   permissions: AccountPermissions;
   features?: MfaFeatureFlags;
+}
+
+export type AuthProviderId =
+  | 'password'
+  | 'google.com'
+  | 'github.com'
+  | 'oidc.linkedin'
+  | 'firebase';
+
+export interface UserProfile {
+  uid: string;
+  fullName: string;
+  email: string;
+  photoUrl: string;
+  authProvider: AuthProviderId;
+  emailVerified: boolean;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+  lastLoginAt: Timestamp | null;
 }
 
 export type WorkspaceLandingSection =

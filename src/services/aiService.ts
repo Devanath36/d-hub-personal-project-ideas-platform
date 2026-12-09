@@ -40,30 +40,6 @@ export interface ProjectComparisonSession {
   updatedAt: number;
 }
 
-export interface AnimationGenerationItem {
-  id: string;
-  mode: 'text' | 'image';
-  prompt: string;
-  aspectRatio: '16:9' | '9:16';
-  duration: '4s' | '6s' | '8s' | '10s';
-  resolution: '360p' | '720p';
-  videoUrl: string;
-  mimeType: string;
-  model: string;
-  createdAt: number;
-}
-
-export interface AnimationCapabilities {
-  configured: boolean;
-  model: string;
-  supportsTextToAnimation: boolean;
-  supportsImageToAnimation: boolean;
-  requiresPaidApiKey: boolean;
-  supportedAspectRatios: Array<'16:9' | '9:16'>;
-  supportedDurations: Array<'4s' | '6s' | '8s' | '10s'>;
-  supportedResolutions: Array<'360p' | '720p'>;
-}
-
 function truncateSnippet(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
@@ -466,94 +442,6 @@ export async function sendProjectComparisonMessage(params: {
     throw new Error('D Bot comparison returned an empty response. Please try again.');
   }
   return replyText;
-}
-
-export async function fetchAnimationCapabilities(): Promise<AnimationCapabilities> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('Please sign in to check animation capabilities.');
-  }
-  const idToken = await user.getIdToken();
-  const resp = await fetch('/api/assistant/animation-capabilities', {
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-    },
-  });
-  if (!resp.ok) {
-    throw new Error(`Unable to inspect animation API status (HTTP ${resp.status}).`);
-  }
-  return (await resp.json()) as AnimationCapabilities;
-}
-
-export async function generateAnimationVideo(params: {
-  mode: 'text' | 'image';
-  prompt: string;
-  imageBase64?: string;
-  imageMimeType?: string;
-  aspectRatio: '16:9' | '9:16';
-  duration: '4s' | '6s' | '8s' | '10s';
-  resolution: '360p' | '720p';
-}): Promise<AnimationGenerationItem> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('Please sign in to use AI Animation Studio.');
-  }
-  const idToken = await user.getIdToken();
-
-  let resp: Response;
-  try {
-    resp = await fetch('/api/assistant/animate', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify(params),
-    });
-  } catch {
-    throw new Error(
-      'Network error while connecting to AI Animation Studio. Please try again.'
-    );
-  }
-
-  const contentType = resp.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) {
-    throw new Error(
-      `Animation backend returned an unexpected response (HTTP ${resp.status}).`
-    );
-  }
-
-  const data = (await resp.json()) as {
-    videoDataUrl?: string;
-    videoUri?: string;
-    mimeType?: string;
-    model?: string;
-    error?: string;
-  };
-
-  if (!resp.ok) {
-    throw new Error(
-      data.error?.trim() || `Animation generation failed (HTTP ${resp.status}).`
-    );
-  }
-
-  const videoUrl = data.videoDataUrl || data.videoUri || '';
-  if (!videoUrl) {
-    throw new Error('No animation video output was returned by the server.');
-  }
-
-  return {
-    id: `anim-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    mode: params.mode,
-    prompt: params.prompt,
-    aspectRatio: params.aspectRatio,
-    duration: params.duration,
-    resolution: params.resolution,
-    videoUrl,
-    mimeType: data.mimeType || 'video/mp4',
-    model: data.model || 'gemini-omni-1.2-flash',
-    createdAt: Date.now(),
-  };
 }
 
 export async function extractDevelopedIdea(params: {

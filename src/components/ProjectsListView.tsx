@@ -24,6 +24,7 @@ import {
 } from '../utils/validation';
 import { exportProjectsCsv } from '../utils/exportUtils';
 import { StatusIndicator } from './StatusIndicator';
+import { CircularMilestoneProgress } from './CircularMilestoneProgress';
 
 type ProjectSortMode =
   | 'newest'
@@ -357,28 +358,16 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
                     </p>
                   </div>
 
-                  {/* Progress Bar */}
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500">
-                      <span className="truncate pr-2">
-                        {proj.currentMilestone || 'Progress'}
-                      </span>
-                      <span className="font-semibold text-slate-700 shrink-0">
-                        {progress}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        style={{ width: `${progress}%` }}
-                        className={`h-full ${
-                            proj.status === 'completed'
-                              ? 'bg-emerald-600'
-                              : proj.status === 'dropped'
-                                ? 'bg-slate-400'
-                                : 'bg-indigo-600'
-                        }`}
-                      />
-                    </div>
+                  {/* Circular Milestone Progress */}
+                  <div className="pt-0.5">
+                    <CircularMilestoneProgress
+                      progress={progress}
+                      status={proj.status}
+                      milestone={proj.currentMilestone}
+                      size="md"
+                      showMilestoneLabel
+                      className="w-full"
+                    />
                   </div>
 
                   {proj.technologies.length > 0 && (
@@ -467,24 +456,15 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
                           )}
                         </td>
 
-                        <td className="py-4 px-4 whitespace-nowrap min-w-[120px]">
-                          <div className="flex items-center gap-2">
-                            <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                              <div
-                                style={{ width: `${progress}%` }}
-                                className={`h-full ${
-                                  proj.status === 'completed'
-                                    ? 'bg-emerald-600'
-                                    : proj.status === 'dropped'
-                                      ? 'bg-slate-400'
-                                      : 'bg-indigo-600'
-                                }`}
-                              />
-                            </div>
-                            <span className="text-xs font-mono tabular-nums text-slate-700">
-                              {progress}%
-                            </span>
-                          </div>
+                        <td className="py-4 px-4 whitespace-nowrap min-w-[170px]">
+                          <CircularMilestoneProgress
+                            progress={progress}
+                            status={proj.status}
+                            milestone={proj.currentMilestone}
+                            size="sm"
+                            showMilestoneLabel
+                            className="max-w-[190px]"
+                          />
                         </td>
 
                         <td

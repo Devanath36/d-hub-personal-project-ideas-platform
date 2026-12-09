@@ -13,6 +13,7 @@ import {
   Lightbulb,
   Link2,
   Loader2,
+  PartyPopper,
   Target,
   Trash2,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ import { StatusIndicator } from './StatusIndicator';
 import { AttachmentsSection } from './AttachmentsSection';
 import { ConfirmDialog } from './ConfirmDialog';
 import { RichNotesViewer } from './RichNotesEditor';
+import { CircularMilestoneProgress } from './CircularMilestoneProgress';
 
 interface ProjectDetailViewProps {
   ownerId: string;
@@ -59,6 +61,7 @@ interface ProjectDetailViewProps {
   onUploadFiles: (files: File[]) => Promise<void>;
   onDeleteAttachment: (attachment: Attachment) => Promise<void>;
   onOpenIdea: (ideaId: string) => void;
+  onCelebrateMilestone?: () => void;
   onError: (msg: string) => void;
 }
 
@@ -76,12 +79,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onUploadFiles,
   onDeleteAttachment,
   onOpenIdea,
+  onCelebrateMilestone,
   onError,
 }) => {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [celebrateNonce, setCelebrateNonce] = useState(0);
 
   const [editingProgress, setEditingProgress] = useState(false);
   const [progressDraft, setProgressDraft] = useState(
@@ -277,21 +282,50 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         {/* Project Progress Tracker */}
         <section className="p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Target className="w-4 h-4 text-indigo-600 shrink-0" />
-              <h2 className="text-sm font-semibold text-slate-900">
-                Project Progress Tracker
-              </h2>
-            </div>
             <div className="flex items-center gap-3">
-              <span className="text-sm font-bold font-mono tabular-nums text-slate-900">
+              <CircularMilestoneProgress
+                progress={displayProgress}
+                status={project.status}
+                milestone={project.currentMilestone}
+                celebrateNonce={celebrateNonce}
+                size="md"
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                  <Target className="w-4 h-4 text-indigo-600 shrink-0" />
+                  Project Progress Tracker
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {project.currentMilestone || 'Milestone & completion tracking'}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span
+                className={`text-sm font-bold font-mono tabular-nums ${
+                  displayProgress >= 100 ? 'text-emerald-700' : 'text-slate-900'
+                }`}
+              >
                 {displayProgress}%
               </span>
+              {displayProgress >= 100 && onCelebrateMilestone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCelebrateNonce((n) => n + 1);
+                    onCelebrateMilestone();
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <PartyPopper className="w-3.5 h-3.5 shrink-0" />
+                  Celebrate
+                </button>
+              )}
               {!editingProgress && project.status !== 'completed' && (
                 <button
                   type="button"
                   onClick={() => setEditingProgress(true)}
-                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   Update Progress
@@ -304,7 +338,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <div
               style={{ width: `${displayProgress}%` }}
               className={`h-full transition-all duration-300 ${
-                project.status === 'completed'
+                project.status === 'completed' || displayProgress >= 100
                   ? 'bg-emerald-600'
                   : project.status === 'dropped'
                     ? 'bg-slate-400'
@@ -318,6 +352,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               {project.status === 'completed' && (
                 <p className="text-emerald-700 font-medium">
                   Completed projects display 100% completion.
+                </p>
+              )}
+              {project.status !== 'completed' && displayProgress >= 100 && (
+                <p className="text-emerald-700 font-medium">
+                  100% milestone progress reached. Mark status as Completed whenever you are ready to close out this project.
                 </p>
               )}
               {project.status === 'dropped' && (

@@ -7,6 +7,7 @@
 4. **Immutable Ownership & Creation Timestamps**: `ownerId` and `createdAt` can never change after creation; `createdAt` and `updatedAt` MUST match `request.time`.
 5. **Path ID Hardening**: All document IDs (`projectId`, `ideaId`, `attachmentId`, `blobId`, `chunkId`) MUST match `^[a-zA-Z0-9_-]+$` and be <= 128 characters.
 6. **Strict Schema Enforcement**: No shadow/ghost keys allowed (`keys().hasAll(...) && keys().hasOnly(...)` on create; `affectedKeys().hasOnly(...)` on update).
+7. **User Profile PII Isolation**: `/users/{userId}` documents contain user PII (`email`, `fullName`) and may only be read or modified by `userId == request.auth.uid` (never `list` queries, never plain-text passwords, never self-assigned roles, and `emailVerified` must match `request.auth.token.email_verified`).
 
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Result in PERMISSION_DENIED)
 1. **Unauthenticated Read/Write**: Reading `/projects` or creating `/projects/p1` with `auth == null`.
@@ -23,4 +24,5 @@
 12. **Unbounded Array / Invalid Element Type**: Creating `/projects/p1` with `technologies` having 30 items (> 25) or `technologies: [123]`.
 13. **Demo Privilege Escalation**: Demo user reading/writing `/workspaceSettings/primary` or creating `/admins/{demoUid}`.
 14. **Cross-Account Read**: Demo user querying or fetching any project, idea, attachment, or activity owned by the Primary administrator.
-
+15. **User Profile Password/Role Injection**: Creating `/users/{uid}` containing `password` or `role: "admin"` or setting `emailVerified: true` when `auth.token.email_verified == false`.
+16. **User Profile PII Scraping**: Signed-in User A attempting `get` on `/users/{userB}` or `list` on `/users`.

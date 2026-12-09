@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Trash2, Upload, X } from 'lucide-react';
+import { Loader2, Trash2, X } from 'lucide-react';
 import { Idea, IdeaFormInput, LIMITS, UploadProgressItem } from '../types';
-import {
-  ACCEPTED_FILE_EXTENSIONS,
-  formatBytes,
-  validateFileForUpload,
-} from '../utils/validation';
+import { formatBytes, validateFileForUpload } from '../utils/validation';
 import { StringListInput } from './StringListInput';
 import { RichNotesEditor } from './RichNotesEditor';
+import { MediaUploadControls } from './MediaUploadControls';
 
 interface IdeaFormModalProps {
   open: boolean;
@@ -67,9 +64,7 @@ export const IdeaFormModal: React.FC<IdeaFormModalProps> = ({
 
   if (!open) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = e.target.files ? Array.from(e.target.files) : [];
-    e.target.value = '';
+  const handleFilesSelected = (picked: File[]) => {
     if (picked.length === 0) return;
 
     const validFiles: File[] = [];
@@ -326,21 +321,14 @@ export const IdeaFormModal: React.FC<IdeaFormModalProps> = ({
           />
 
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
               <label className="block text-sm font-medium text-slate-700">
-                Upload Attachment Documents (Optional)
+                Upload Attachment Documents &amp; Photos (Optional)
               </label>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 border border-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                Select Files
-                <input
-                  type="file"
-                  multiple
-                  accept={ACCEPTED_FILE_EXTENSIONS}
-                  onChange={handleFileChange}
-                  className="sr-only"
-                />
-              </label>
+              <MediaUploadControls
+                disabled={submitting}
+                onFilesSelected={handleFilesSelected}
+              />
             </div>
             <p className="text-xs text-slate-500 mb-2">
               Supports PDF, DOC, DOCX, images, Markdown, JSON, CSV, and ZIP (max 4 MB per file).

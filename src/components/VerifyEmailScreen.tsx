@@ -17,18 +17,20 @@ import { FooterCopyright } from './FooterCopyright';
 
 interface VerifyEmailScreenProps {
   user: User;
+  initialNotice?: string | null;
   onVerified: () => void;
   onSignOut: () => Promise<void>;
 }
 
 export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({
   user,
+  initialNotice = null,
   onVerified,
   onSignOut,
 }) => {
   const [sending, setSending] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(initialNotice);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleResend = async () => {
@@ -82,14 +84,14 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({
           <div className="flex flex-col items-center text-center">
             <DHubLogo size="lg" />
             <h1 className="mt-4 text-xl font-bold text-slate-900">
-              Verify your email to unlock D Hub
+              Verify your email to unlock D Hub Studios
             </h1>
             <p className="mt-1.5 text-sm text-slate-600">
               Signed in as{' '}
               <span className="font-semibold text-slate-900">
                 {user.email}
               </span>
-              . Firestore security rules require a verified email before syncing your workspace.
+              . Open the verification link sent to your inbox, then continue to access your D Hub Studios workspace.
             </p>
           </div>
 

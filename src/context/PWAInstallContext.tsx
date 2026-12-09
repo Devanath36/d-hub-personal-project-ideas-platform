@@ -18,10 +18,13 @@ export type ServiceWorkerStatus =
   | 'unsupported'
   | 'error';
 
+export type PWAPlatformHint = 'android' | 'ios' | 'windows' | 'macos' | 'other';
+
 export interface PWAInstallContextValue {
   isInstallable: boolean;
   isInstalled: boolean;
   isIOS: boolean;
+  platformHint: PWAPlatformHint;
   isHttps: boolean;
   isInIframe: boolean;
   swStatus: ServiceWorkerStatus;
@@ -54,6 +57,16 @@ function detectIOSDevice(): boolean {
   return isClassicIOS || isIPadOS;
 }
 
+function detectPlatformHint(): PWAPlatformHint {
+  if (typeof window === 'undefined') return 'other';
+  if (detectIOSDevice()) return 'ios';
+  const ua = window.navigator.userAgent.toLowerCase();
+  if (/android/.test(ua)) return 'android';
+  if (/win/.test(ua)) return 'windows';
+  if (/mac os x|macintosh/.test(ua)) return 'macos';
+  return 'other';
+}
+
 export const PWAInstallProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -63,6 +76,7 @@ export const PWAInstallProvider: React.FC<{ children: React.ReactNode }> = ({
     detectStandalone()
   );
   const [isIOS] = useState<boolean>(() => detectIOSDevice());
+  const [platformHint] = useState<PWAPlatformHint>(() => detectPlatformHint());
   const [installing, setInstalling] = useState(false);
   const [installOutcome, setInstallOutcome] = useState<
     'accepted' | 'dismissed' | null
@@ -217,6 +231,7 @@ export const PWAInstallProvider: React.FC<{ children: React.ReactNode }> = ({
       isInstallable: Boolean(deferredPrompt) && !isInstalled,
       isInstalled,
       isIOS,
+      platformHint,
       isHttps,
       isInIframe,
       swStatus,
@@ -229,6 +244,7 @@ export const PWAInstallProvider: React.FC<{ children: React.ReactNode }> = ({
       deferredPrompt,
       isInstalled,
       isIOS,
+      platformHint,
       isHttps,
       isInIframe,
       swStatus,
@@ -253,6 +269,7 @@ export function usePWAInstall(): PWAInstallContextValue {
       isInstallable: false,
       isInstalled: false,
       isIOS: false,
+      platformHint: 'other',
       isHttps: true,
       isInIframe: false,
       swStatus: 'unsupported',

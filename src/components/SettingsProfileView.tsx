@@ -10,6 +10,7 @@ import {
   LogOut,
   MonitorCheck,
   RefreshCw,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -49,8 +50,14 @@ import {
   DHUB_TAGLINE,
 } from './FooterCopyright';
 import { PWAInstallButton } from './PWAInstallButton';
+import { DevicePermissionsPanel } from './DevicePermissionsPanel';
 
-export type SettingsSubTab = 'profile' | 'security' | 'sessions' | 'about';
+export type SettingsSubTab =
+  | 'profile'
+  | 'security'
+  | 'sessions'
+  | 'permissions'
+  | 'about';
 
 interface SettingsProfileViewProps {
   user: User;
@@ -62,10 +69,12 @@ interface SettingsProfileViewProps {
       | 'settings_profile'
       | 'settings_security'
       | 'settings_sessions'
+      | 'settings_permissions'
       | 'settings_about'
     >
   ) => void;
   onOpenNotifications: () => void;
+  onRequestNotifications: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onProfileUpdated?: () => void;
   onWorkspaceNameChanged?: (name: string) => void;
@@ -79,6 +88,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   activeTab,
   onSelectTab,
   onOpenNotifications,
+  onRequestNotifications,
   onSignOut,
   onProfileUpdated,
   onWorkspaceNameChanged,
@@ -189,6 +199,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         | 'settings_profile'
         | 'settings_security'
         | 'settings_sessions'
+        | 'settings_permissions'
         | 'settings_about'
       >;
       label: string;
@@ -214,6 +225,12 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         nav: 'settings_sessions',
         label: 'Active Sessions',
         icon: MonitorCheck,
+      },
+      {
+        key: 'permissions',
+        nav: 'settings_permissions',
+        label: 'Permissions',
+        icon: Shield,
       },
       {
         key: 'about',
@@ -250,6 +267,30 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
       </div>
     );
   };
+
+  if (activeTab === 'permissions') {
+    return (
+      <div className="space-y-6 max-w-4xl">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            Device Permissions
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Review and manage camera, photos, files, microphone, notifications, and location permissions for {DHUB_BRAND_NAME}.
+          </p>
+        </div>
+
+        {renderTabsHeader()}
+
+        <DevicePermissionsPanel
+          onRequestNotifications={onRequestNotifications}
+          onOpenNotificationsModal={onOpenNotifications}
+          onSuccess={onSuccess}
+          onError={onError}
+        />
+      </div>
+    );
+  }
 
   if (activeTab === 'about') {
     return (
@@ -306,7 +347,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 AI Assistant Studio
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Collaborate with AI Chat, compare architecture trade-offs with D Bot, and craft technical visuals in AI Animation Studio.
+                Collaborate with AI Chat and compare project architecture trade-offs with D Bot.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">

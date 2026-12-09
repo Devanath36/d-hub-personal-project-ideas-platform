@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ExternalLink,
+  RefreshCw,
   Send,
   ShieldCheck,
   X,
@@ -19,6 +20,13 @@ import {
   NotificationSettings,
 } from '../services/notificationService';
 import { formatIsoDate } from '../utils/validation';
+import {
+  DevicePermissionDescriptor,
+  hasSeenPermissionExplanation,
+  inspectDevicePermission,
+  markPermissionExplanationSeen,
+} from '../services/devicePermissionsService';
+import { PermissionPromptModal } from './PermissionPromptModal';
 
 interface NotificationCenterModalProps {
   open: boolean;
@@ -55,11 +63,65 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   onOpenCalendar,
   onOpenDashboard,
 }) => {
+  const [permPromptOpen, setPermPromptOpen] = useState(false);
+  const [permPromptMode, setPermPromptMode] = useState<'explain' | 'blocked'>(
+    'explain'
+  );
+  const [permDescriptor, setPermDescriptor] =
+    useState<DevicePermissionDescriptor | null>(null);
+
   if (!open) return null;
 
   const isGranted = permission === 'granted';
   const isDenied = permission === 'denied';
   const isUnsupported = permission === 'unsupported';
+
+  const handleRequestWithExplanation = async () => {
+    const desc = await inspectDevicePermission('notifications');
+    setPermDescriptor(desc);
+
+    if (
+      desc.status === 'denied' ||
+      desc.status === 'restricted' ||
+      desc.status === 'unsupported'
+    ) {
+      setPermPromptMode('blocked');
+      setPermPromptOpen(true);
+      return;
+    }
+
+    if (hasSeenPermissionExplanation('notifications')) {
+      await onEnableNotifications();
+      return;
+    }
+
+    setPermPromptMode('explain');
+    setPermPromptOpen(true);
+  };
+
+  const handleConfirmNotifPrompt = async () => {
+    markPermissionExplanationSeen('notifications');
+    setPermPromptOpen(false);
+    await onEnableNotifications();
+  };
+
+  const handleOpenBlockedHelp = async () => {
+    const desc = await inspectDevicePermission('notifications');
+    setPermDescriptor(desc);
+    setPermPromptMode('blocked');
+    setPermPromptOpen(true);
+  };
+
+  const handleRetryNotifCheck = async () => {
+    const desc = await inspectDevicePermission('notifications');
+    setPermDescriptor(desc);
+    if (desc.status === 'granted') {
+      setPermPromptOpen(false);
+      await onEnableNotifications();
+    } else if (desc.status === 'prompt') {
+      setPermPromptMode('explain');
+    }
+  };
 
   return (
     <div
@@ -127,18 +189,29 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                 <button
                   type="button"
                   disabled={enabling}
-                  onClick={onEnableNotifications}
+                  onClick={() => void handleRequestWithExplanation()}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer disabled:opacity-60 shadow-xs"
                 >
                   <Bell className="w-3.5 h-3.5" />
                   {enabling ? 'Enabling...' : 'Allow Notifications'}
                 </button>
               )}
+
+              {isDenied && (
+                <button
+                  type="button"
+                  onClick={() => void handleOpenBlockedHelp()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  How to Enable &amp; Retry
+                </button>
+              )}
             </div>
 
             {isDenied && (
               <p className="text-xs text-slate-600 leading-relaxed">
-                Permission was previously blocked in your browser. Allow notifications for this site in your browser address bar settings, then refresh.
+                Permission was previously blocked in your browser or OS settings. Use &ldquo;How to Enable &amp; Retry&rdquo; above for platform-specific steps.
               </p>
             )}
 
@@ -363,6 +436,17 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           )}
         </div>
       </div>
+
+      <PermissionPromptModal
+        open={permPromptOpen}
+        descriptor={permDescriptor}
+        mode={permPromptMode}
+        busy={enabling}
+        confirmLabel="Allow Notifications"
+        onConfirm={() => void handleConfirmNotifPrompt()}
+        onRetry={() => void handleRetryNotifCheck()}
+        onClose={() => setPermPromptOpen(false)}
+      />
     </div>
   );
 };

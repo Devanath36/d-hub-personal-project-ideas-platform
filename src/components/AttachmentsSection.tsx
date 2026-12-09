@@ -7,19 +7,18 @@ import {
   Image as ImageIcon,
   Paperclip,
   Trash2,
-  Upload,
   X,
   File as FileIcon,
   Loader2,
 } from 'lucide-react';
 import { Attachment, UploadProgressItem } from '../types';
 import {
-  ACCEPTED_FILE_EXTENSIONS,
   formatBytes,
   formatDate,
   isPreviewableMime,
 } from '../utils/validation';
 import { fetchAttachmentBlob } from '../services/storageService';
+import { MediaUploadControls } from './MediaUploadControls';
 
 interface AttachmentsSectionProps {
   ownerId: string;
@@ -50,11 +49,8 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
     textContent?: string;
   } | null>(null);
 
-  const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0 || !onUploadFiles) return;
-    const files = Array.from(fileList);
-    e.target.value = '';
+  const handleFilesSelected = async (files: File[]) => {
+    if (files.length === 0 || !onUploadFiles) return;
     setUploading(true);
     try {
       await onUploadFiles(files);
@@ -165,7 +161,7 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-4 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">
           <Paperclip className="w-4 h-4 text-slate-500" />
           <h3 className="text-sm font-semibold text-slate-900">
@@ -174,22 +170,10 @@ export const AttachmentsSection: React.FC<AttachmentsSectionProps> = ({
         </div>
 
         {!readOnly && onUploadFiles && (
-          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 border border-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap">
-            {uploading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Upload className="w-3.5 h-3.5" />
-            )}
-            <span>{uploading ? 'Uploading...' : 'Upload Document'}</span>
-            <input
-              type="file"
-              multiple
-              accept={ACCEPTED_FILE_EXTENSIONS}
-              disabled={uploading}
-              onChange={handleFilePick}
-              className="sr-only"
-            />
-          </label>
+          <MediaUploadControls
+            busy={uploading}
+            onFilesSelected={handleFilesSelected}
+          />
         )}
       </div>
 

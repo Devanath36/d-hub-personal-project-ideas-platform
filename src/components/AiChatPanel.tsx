@@ -7,6 +7,8 @@ import {
   Loader2,
   MessageSquare,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   Send,
   Trash2,
   User as UserIcon,
@@ -16,6 +18,39 @@ import { ChatMessage, DbotChatSession, Idea, IdeaFormInput } from '../types';
 import { RichNotesViewer } from './RichNotesEditor';
 import { SaveDevelopedIdeaModal } from './SaveDevelopedIdeaModal';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PermissionPromptModal } from './PermissionPromptModal';
+import {
+  DevicePermissionDescriptor,
+  getPlatformEnvironmentInfo,
+  hasSeenPermissionExplanation,
+  inspectDevicePermission,
+  markPermissionExplanationSeen,
+  requestMicrophonePermissionOnly,
+} from '../services/devicePermissionsService';
+
+interface BrowserSpeechRecognitionEvent {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: {
+      isFinal: boolean;
+      [altIndex: number]: {
+        transcript: string;
+      };
+    };
+  };
+}
+
+interface BrowserSpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((ev: BrowserSpeechRecognitionEvent) => void) | null;
+  onerror: ((ev: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
 
 interface AiChatPanelProps {
   variant: 'page' | 'drawer';
@@ -74,12 +109,36 @@ export const AiChatPanel: React.FC<AiChatPanelProps> = ({
   );
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [micPromptOpen, setMicPromptOpen] = useState(false);
+  const [micPromptMode, setMicPromptMode] = useState<'explain' | 'blocked'>(
+    'explain'
+  );
+  const [micPromptBusy, setMicPromptBusy] = useState(false);
+  const [micPromptError, setMicPromptError] = useState<string | null>(null);
+  const [micDescriptor, setMicDescriptor] =
+    useState<DevicePermissionDescriptor | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore cleanup errors
+        }
+        recognitionRef.current = null;
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +168,163 @@ export const AiChatPanel: React.FC<AiChatPanelProps> = ({
       }, 2000);
     } catch {
       // ignore clipboard errors
+    }
+  };
+
+  const stopVoiceDictation = () => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
+    setListening(false);
+  };
+
+  const beginSpeechRecognition = async () => {
+    const env = getPlatformEnvironmentInfo();
+    const outcome = await requestMicrophonePermissionOnly();
+
+    if (outcome.status !== 'granted') {
+      const updatedDesc = await inspectDevicePermission('microphone', env);
+      setMicDescriptor(updatedDesc);
+      setMicPromptMode('blocked');
+      setMicPromptError(
+        outcome.errorMessage ||
+          'Microphone permission is required for voice input.'
+      );
+      setMicPromptOpen(true);
+      return;
+    }
+
+    const winWithSpeech = window as Window & {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    const SpeechRecCtor =
+      winWithSpeech.SpeechRecognition || winWithSpeech.webkitSpeechRecognition;
+
+    if (!SpeechRecCtor) {
+      setVoiceNotice(
+        `Microphone permission is granted, but ${env.browserLabel} on ${env.osLabel} does not support live browser speech-to-text dictation.`
+      );
+      return;
+    }
+
+    setVoiceNotice(null);
+    const recognition = new SpeechRecCtor();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = navigator.language || 'en-US';
+
+    recognition.onresult = (event) => {
+      let appended = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal && res[0]?.transcript) {
+          appended += `${res[0].transcript} `;
+        }
+      }
+      const clean = appended.trim();
+      if (clean) {
+        setInput((prev) =>
+          prev.trim().length > 0 ? `${prev.trim()} ${clean}` : clean
+        );
+      }
+    };
+
+    recognition.onerror = async (ev) => {
+      stopVoiceDictation();
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        const desc = await inspectDevicePermission('microphone');
+        setMicDescriptor(desc);
+        setMicPromptMode('blocked');
+        setMicPromptError(
+          'Microphone permission was denied or blocked in your browser.'
+        );
+        setMicPromptOpen(true);
+      } else if (ev.error && ev.error !== 'no-speech' && ev.error !== 'aborted') {
+        setVoiceNotice(`Voice dictation stopped (${ev.error}).`);
+      }
+    };
+
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setListening(false);
+    };
+
+    try {
+      recognitionRef.current = recognition;
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setListening(false);
+      setVoiceNotice('Could not start voice dictation in this browser.');
+    }
+  };
+
+  const handleToggleVoiceInput = async () => {
+    if (sending) return;
+    if (listening) {
+      stopVoiceDictation();
+      return;
+    }
+
+    setVoiceNotice(null);
+    setMicPromptError(null);
+    const env = getPlatformEnvironmentInfo();
+    const desc = await inspectDevicePermission('microphone', env);
+    setMicDescriptor(desc);
+
+    if (
+      desc.status === 'denied' ||
+      desc.status === 'restricted' ||
+      desc.status === 'unsupported'
+    ) {
+      setMicPromptMode('blocked');
+      setMicPromptOpen(true);
+      return;
+    }
+
+    if (desc.status === 'granted' || hasSeenPermissionExplanation('microphone')) {
+      await beginSpeechRecognition();
+      return;
+    }
+
+    setMicPromptMode('explain');
+    setMicPromptOpen(true);
+  };
+
+  const handleConfirmMicPrompt = async () => {
+    markPermissionExplanationSeen('microphone');
+    setMicPromptBusy(true);
+    setMicPromptError(null);
+    try {
+      setMicPromptOpen(false);
+      await beginSpeechRecognition();
+    } finally {
+      setMicPromptBusy(false);
+    }
+  };
+
+  const handleRetryMicCheck = async () => {
+    setMicPromptBusy(true);
+    setMicPromptError(null);
+    try {
+      const outcome = await requestMicrophonePermissionOnly();
+      const desc = await inspectDevicePermission('microphone');
+      setMicDescriptor(desc);
+      if (outcome.status === 'granted') {
+        setMicPromptOpen(false);
+        await beginSpeechRecognition();
+      } else if (outcome.errorMessage) {
+        setMicPromptError(outcome.errorMessage);
+      }
+    } finally {
+      setMicPromptBusy(false);
     }
   };
 
@@ -380,6 +596,40 @@ export const AiChatPanel: React.FC<AiChatPanelProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
+      {/* Voice Input Status Notice */}
+      {(listening || voiceNotice) && (
+        <div
+          className={`px-3.5 py-2 border-t text-xs flex items-center justify-between gap-2 shrink-0 ${
+            listening
+              ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <span className="truncate">
+            {listening
+              ? 'Listening for voice dictation... Click the microphone icon again to stop.'
+              : voiceNotice}
+          </span>
+          {listening ? (
+            <button
+              type="button"
+              onClick={stopVoiceDictation}
+              className="text-xs font-semibold underline cursor-pointer shrink-0"
+            >
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setVoiceNotice(null)}
+              className="text-xs font-semibold underline cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Input Composer */}
       <form
         onSubmit={handleSubmit}
@@ -395,6 +645,26 @@ export const AiChatPanel: React.FC<AiChatPanelProps> = ({
           placeholder="Ask anything — general questions, code, writing, or ideas..."
           className="flex-1 min-w-0 min-h-[44px] max-h-28 px-3 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none disabled:bg-slate-50"
         />
+        <button
+          type="button"
+          disabled={sending}
+          onClick={() => void handleToggleVoiceInput()}
+          title={listening ? 'Stop voice dictation' : 'Dictate with microphone'}
+          aria-label={
+            listening ? 'Stop voice dictation' : 'Dictate prompt with microphone'
+          }
+          className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-3 py-2 text-sm font-medium rounded-lg border transition-colors cursor-pointer disabled:opacity-50 shrink-0 ${
+            listening
+              ? 'bg-red-50 border-red-300 text-red-700 hover:bg-red-100'
+              : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          {listening ? (
+            <MicOff className="w-4 h-4" />
+          ) : (
+            <Mic className="w-4 h-4" />
+          )}
+        </button>
         <button
           type="submit"
           disabled={sending || !input.trim()}
@@ -432,6 +702,18 @@ export const AiChatPanel: React.FC<AiChatPanelProps> = ({
           setConfirmClearOpen(false);
         }}
         onCancel={() => setConfirmClearOpen(false)}
+      />
+
+      <PermissionPromptModal
+        open={micPromptOpen}
+        descriptor={micDescriptor}
+        mode={micPromptMode}
+        busy={micPromptBusy}
+        errorMessage={micPromptError}
+        confirmLabel="Allow Microphone"
+        onConfirm={() => void handleConfirmMicPrompt()}
+        onRetry={() => void handleRetryMicCheck()}
+        onClose={() => setMicPromptOpen(false)}
       />
     </div>
   );

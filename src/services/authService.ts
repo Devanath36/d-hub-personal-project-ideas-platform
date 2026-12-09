@@ -3,6 +3,7 @@ import {
   User,
   browserLocalPersistence,
   browserSessionPersistence,
+  createUserWithEmailAndPassword,
   sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
@@ -25,6 +26,10 @@ import {
   isMultiFactorRequiredError,
   mapMfaError,
 } from './mfaService';
+import {
+  syncUserProfile,
+  updateStoredProfileFullName,
+} from './userProfileService';
 
 const REMEMBER_ME_STORAGE_KEY = 'dhub_remember_me';
 
@@ -117,6 +122,54 @@ export function validateLoginInputs(
   return errors;
 }
 
+export interface SignUpValidationErrors {
+  fullNameError?: string;
+  emailError?: string;
+  passwordError?: string;
+  confirmPasswordError?: string;
+}
+
+export function validateSignUpInputs(
+  fullName: string,
+  email: string,
+  password: string,
+  confirmPassword: string
+): SignUpValidationErrors {
+  const errors: SignUpValidationErrors = {};
+  const trimmedName = fullName.trim();
+  const trimmedEmail = email.trim();
+
+  if (!trimmedName) {
+    errors.fullNameError = 'Please enter your full name.';
+  } else if (trimmedName.length < 2) {
+    errors.fullNameError = 'Full name must be at least 2 characters.';
+  } else if (trimmedName.length > 80) {
+    errors.fullNameError = 'Full name must be 80 characters or fewer.';
+  }
+
+  if (!trimmedEmail) {
+    errors.emailError = 'Please enter your email address.';
+  } else if (!isEmailFormat(trimmedEmail) || trimmedEmail.length > 160) {
+    errors.emailError = 'Please enter a valid email address.';
+  }
+
+  if (!password) {
+    errors.passwordError = 'Please create a password.';
+  } else if (password.length < 6) {
+    errors.passwordError = 'Password must be at least 6 characters.';
+  } else if (password.length > 256) {
+    errors.passwordError = 'Password must be 256 characters or fewer.';
+  }
+
+  if (!confirmPassword) {
+    errors.confirmPasswordError = 'Please confirm your password.';
+  } else if (password !== confirmPassword) {
+    errors.confirmPasswordError = 'Passwords do not match.';
+  }
+
+  return errors;
+}
+
 export function mapFirebaseAuthError(
   err: unknown,
   providerLabel?: string
@@ -153,14 +206,15 @@ export function mapFirebaseAuthError(
   switch (code) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
+      return 'Incorrect email address or password. Please check your credentials and try again.';
     case 'auth/user-not-found':
-      return 'Incorrect User ID or password. Please check your credentials and try again.';
+      return 'No account found with this email address. Please verify your email or create a new account.';
     case 'auth/invalid-email':
       return 'The email address format is invalid.';
     case 'auth/user-disabled':
       return 'This account has been disabled. Please contact your workspace administrator.';
     case 'auth/too-many-requests':
-      return 'Too many unsuccessful sign-in attempts. Please wait a few minutes or reset your password.';
+      return 'Too many attempts right now. Please wait a few minutes and try again.';
     case 'auth/network-request-failed':
       return 'Network connection failed. Please check your internet connection and try again.';
     case 'auth/popup-closed-by-user':
@@ -178,7 +232,7 @@ export function mapFirebaseAuthError(
       if (providerLabel === 'LinkedIn') {
         return 'LinkedIn Sign-In (OIDC provider "oidc.linkedin") is not enabled in Firebase Console yet. Enable OpenID Connect (Identity Platform) under Authentication > Sign-in method with Provider ID "oidc.linkedin", Issuer "https://www.linkedin.com/oauth", and your LinkedIn Client ID & Secret.';
       }
-      return 'Email/Password sign-in is not yet enabled in Firebase Console for this project. Use Continue with Google or enable Email/Password under Authentication > Sign-in method.';
+      return 'Email/Password sign-in is not yet enabled in Firebase Console for this project. Enable Email/Password under Authentication > Sign-in method, or use Continue with Google.';
     case 'auth/unauthorized-domain':
       return 'This app domain is not yet added to Firebase Authorized Domains. Add this hostname under Firebase Console > Authentication > Settings > Authorized domains.';
     case 'auth/expired-action-code':
@@ -187,7 +241,7 @@ export function mapFirebaseAuthError(
     case 'auth/weak-password':
       return 'Password is too weak. Please choose a stronger password (at least 6 characters).';
     case 'auth/email-already-in-use':
-      return 'An account with this email address already exists.';
+      return 'An account with this email address already exists. Please log in or reset your password.';
     case 'auth/account-exists-with-different-credential':
       return `${label} sign-in returned an email that is already registered under a different sign-in method (such as Google). Please sign in with your existing method.`;
     case 'auth/requires-recent-login':
@@ -215,38 +269,89 @@ export async function signInWithIdentifierAndPassword(
 ): Promise<User> {
   const trimmed = identifier.trim();
   if (!trimmed) {
-    throw new Error('Please enter your User ID or email address.');
+    throw new Error('Please enter your email address or User ID.');
   }
 
-  const resp = await fetch('/api/auth/verify-credentials', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier: trimmed, password }),
-  });
+  let targetEmail = trimmed.toLowerCase();
 
-  const payload = (await resp.json().catch(() => ({}))) as {
-    verified?: boolean;
-    email?: string;
-    error?: string;
-  };
+  // Preserve server-side handle resolution (e.g., Devanath2026) when input is not an email
+  if (!isEmailFormat(trimmed)) {
+    const resp = await fetch('/api/auth/verify-credentials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: trimmed, password }),
+    });
 
-  if (!resp.ok || !payload.verified || !payload.email) {
-    throw new Error(
-      payload.error ||
-        'Incorrect User ID or password. Please check your credentials and try again.'
-    );
+    const payload = (await resp.json().catch(() => ({}))) as {
+      verified?: boolean;
+      email?: string;
+      error?: string;
+    };
+
+    if (!resp.ok || !payload.verified || !payload.email) {
+      throw new Error(
+        payload.error ||
+          'Incorrect User ID or password. Please check your credentials and try again.'
+      );
+    }
+    targetEmail = payload.email;
   }
 
   await applyAuthPersistence(rememberMe);
   try {
-    const cred = await signInWithEmailAndPassword(auth, payload.email, password);
+    const cred = await signInWithEmailAndPassword(auth, targetEmail, password);
     return cred.user;
   } catch (err) {
     if (SMS_MFA_ENABLED && isMultiFactorRequiredError(err)) {
       throw new MfaChallengeRequiredError(extractMfaResolver(auth, err));
     }
-    throw new Error(mapFirebaseAuthError(err));
+    throw new Error(mapFirebaseAuthError(err, 'Email'));
   }
+}
+
+export async function signUpWithEmailAndPasswordAccount(params: {
+  fullName: string;
+  email: string;
+  password: string;
+  rememberMe: boolean;
+}): Promise<{ user: User; verificationEmailSent: boolean }> {
+  const cleanedName = params.fullName.trim().slice(0, 80);
+  const normalizedEmail = params.email.trim().toLowerCase();
+
+  await applyAuthPersistence(params.rememberMe);
+
+  let createdUser: User;
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      auth,
+      normalizedEmail,
+      params.password
+    );
+    createdUser = cred.user;
+  } catch (err) {
+    throw new Error(mapFirebaseAuthError(err, 'Email'));
+  }
+
+  await updateProfile(createdUser, { displayName: cleanedName });
+  await createdUser.getIdToken(true);
+
+  await syncUserProfile(createdUser, {
+    fullName: cleanedName,
+    authProvider: 'password',
+  });
+
+  let verificationEmailSent = false;
+  try {
+    await sendEmailVerification(createdUser);
+    verificationEmailSent = true;
+  } catch {
+    verificationEmailSent = false;
+  }
+
+  return {
+    user: auth.currentUser ?? createdUser,
+    verificationEmailSent,
+  };
 }
 
 export async function signInWithGoogleAccount(
@@ -309,7 +414,19 @@ export async function requestPasswordReset(
 ): Promise<{ message: string }> {
   const trimmed = identifier.trim();
   if (!trimmed) {
-    throw new Error('Please enter your User ID or email address.');
+    throw new Error('Please enter your email address or User ID.');
+  }
+
+  if (isEmailFormat(trimmed)) {
+    const normalizedEmail = trimmed.toLowerCase();
+    try {
+      await sendPasswordResetEmail(auth, normalizedEmail);
+      return {
+        message: `Password reset link sent to ${normalizedEmail}. Please check your inbox and spam folder.`,
+      };
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err, 'Email'));
+    }
   }
 
   const resp = await fetch('/api/auth/request-password-reset', {
@@ -502,6 +619,9 @@ export async function updateUserDisplayName(
   }
   await updateProfile(user, { displayName: cleaned });
   await user.reload();
+  await updateStoredProfileFullName(auth.currentUser ?? user, cleaned).catch(
+    () => undefined
+  );
 }
 
 export async function signOutCurrentUser(): Promise<void> {

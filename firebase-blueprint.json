@@ -732,6 +732,73 @@
         "defaultLandingSection",
         "updatedAt"
       ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-sensitive user account profile created upon sign-up or social authentication. Passwords are never stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User full display name."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Account email address."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile avatar URL from OAuth provider."
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["password", "google.com", "github.com", "oidc.linkedin", "firebase"],
+          "description": "Primary authentication provider identifier."
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Synced Firebase Auth email verification status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest authentication."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "photoUrl",
+        "authProvider",
+        "emailVerified",
+        "createdAt",
+        "updatedAt",
+        "lastLoginAt"
+      ]
     }
   },
   "firestore": {
@@ -782,6 +849,10 @@
     "/workspaceSettings/{settingId}": {
       "schema": { "$ref": "#/entities/WorkspaceSettings" },
       "description": "Primary administrator application settings document."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user profile documents synced with Firebase Authentication."
     }
   }
 }

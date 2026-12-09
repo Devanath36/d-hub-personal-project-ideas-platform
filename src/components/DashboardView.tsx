@@ -27,6 +27,8 @@ import {
 } from '../utils/validation';
 import { StatusIndicator } from './StatusIndicator';
 import { LiveClockWidget } from './LiveClockWidget';
+import { ProjectOverviewWidget } from './ProjectOverviewWidget';
+import { CircularMilestoneProgress } from './CircularMilestoneProgress';
 
 interface DashboardViewProps {
   projects: Project[];
@@ -280,6 +282,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   if (loading) {
     return (
       <div className="space-y-6">
+        <div className="h-32 bg-white border border-slate-200 rounded-xl animate-pulse shadow-xs" />
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           {Array.from({ length: 5 }).map((_, idx) => (
             <div
@@ -337,6 +340,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Project Overview Summary Widget */}
+      <ProjectOverviewWidget
+        projects={projects}
+        onNavigate={onNavigate}
+        onSelectProject={onSelectProject}
+      />
 
       {/* Core Project Planning Counts */}
       <section aria-label="Project overview statistics">
@@ -691,24 +701,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectProject(proj.id)}
-                      className="w-full text-left px-5 py-3.5 hover:bg-slate-50 transition-colors cursor-pointer space-y-2"
+                      className="w-full text-left px-5 py-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-semibold text-slate-900 truncate">
-                          {proj.title}
-                        </span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <StatusIndicator status={proj.status} compact />
-                          <span className="text-xs font-mono tabular-nums font-semibold text-slate-800">
-                            {pct}%
-                          </span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <CircularMilestoneProgress
+                          progress={pct}
+                          status={proj.status}
+                          milestone={proj.currentMilestone}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 truncate">
+                            {proj.title}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate mt-0.5">
+                            {proj.currentMilestone || 'No active milestone'}
+                          </p>
                         </div>
                       </div>
-                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          style={{ width: `${pct}%` }}
-                          className="h-full bg-indigo-600 transition-all duration-300"
-                        />
+                      <div className="shrink-0">
+                        <StatusIndicator status={proj.status} compact />
                       </div>
                     </button>
                   </li>

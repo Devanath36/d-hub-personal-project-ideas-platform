@@ -5,9 +5,11 @@ import {
   PROJECT_STATUS_OPTIONS,
   STATUS_META,
   formatDate,
+  getDisplayProgress,
   getTimestampMs,
 } from '../utils/validation';
 import { StatusIndicator } from './StatusIndicator';
+import { CircularMilestoneProgress } from './CircularMilestoneProgress';
 
 interface ProjectsTimelineViewProps {
   projects: Project[];
@@ -217,12 +219,22 @@ export const ProjectsTimelineView: React.FC<ProjectsTimelineViewProps> = ({
                               {formatDate(proj.createdAt)}
                             </span>
                           </div>
-                          <p className="text-sm font-semibold text-slate-900 truncate">
-                            {proj.title}
-                          </p>
-                          <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                            {proj.description}
-                          </p>
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-slate-900 truncate">
+                                {proj.title}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+                                {proj.description}
+                              </p>
+                            </div>
+                            <CircularMilestoneProgress
+                              progress={getDisplayProgress(proj)}
+                              status={proj.status}
+                              milestone={proj.currentMilestone}
+                              size="sm"
+                            />
+                          </div>
                           {(proj.technologies.length > 0 || proj.githubUrl) && (
                             <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                               <span className="font-mono truncate">
@@ -277,12 +289,22 @@ export const ProjectsTimelineView: React.FC<ProjectsTimelineViewProps> = ({
                               {formatDate(proj.createdAt)}
                             </span>
                           </div>
-                          <p className="text-sm font-semibold text-slate-900 truncate">
-                            {proj.title}
-                          </p>
-                          <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                            {proj.description}
-                          </p>
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-slate-900 truncate">
+                                {proj.title}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+                                {proj.description}
+                              </p>
+                            </div>
+                            <CircularMilestoneProgress
+                              progress={getDisplayProgress(proj)}
+                              status={proj.status}
+                              milestone={proj.currentMilestone}
+                              size="sm"
+                            />
+                          </div>
                           {(proj.technologies.length > 0 || proj.githubUrl) && (
                             <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                               <span className="font-mono truncate">

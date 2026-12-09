@@ -13,7 +13,7 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && ('email_verified' in request.auth.token) && request.auth.token.email_verified == true;
     }
 
     function isValidId(id) {
@@ -112,6 +112,34 @@ service cloud.firestore {
 
     function isValidLandingSection(section) {
       return section in ['dashboard', 'projects_all', 'ideas', 'kanban', 'assistant'];
+    }
+
+    function isValidAuthProvider(provider) {
+      return provider in ['password', 'google.com', 'github.com', 'oidc.linkedin', 'firebase'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'photoUrl', 'authProvider',
+          'emailVerified', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'photoUrl', 'authProvider',
+          'emailVerified', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160 && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && (!('email' in request.auth.token) || !(request.auth.token.email is string) || data.email.lower() == request.auth.token.email.lower())
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.authProvider is string && isValidAuthProvider(data.authProvider)
+        && data.emailVerified is bool
+        && data.emailVerified == (('email_verified' in request.auth.token) && request.auth.token.email_verified == true)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.lastLoginAt is timestamp;
     }
 
     function isValidWorkspaceSettings(data) {
@@ -360,6 +388,48 @@ service cloud.firestore {
     }
 
     // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        (isSignedIn() && userId == request.auth.uid)
+        || isPrimaryAdmin()
+      );
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastLoginAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Login / session profile sync
+          (
+            incoming().lastLoginAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'photoUrl', 'authProvider',
+              'emailVerified', 'lastLoginAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Display name update from Settings
+          (
+            isVerifiedUser()
+            && incoming().lastLoginAt == existing().lastLoginAt
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
 
     match /projects/{projectId} {
       allow get: if isValidId(projectId) && isOwnerResource();

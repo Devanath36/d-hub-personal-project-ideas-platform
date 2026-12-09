@@ -9,6 +9,8 @@ import {
   Loader2,
   Lock,
   Mail,
+  User as UserIcon,
+  UserPlus,
 } from 'lucide-react';
 import {
   loadRememberMePreference,
@@ -18,7 +20,9 @@ import {
   signInWithGoogleAccount,
   signInWithIdentifierAndPassword,
   signInWithLinkedInAccount,
+  signUpWithEmailAndPasswordAccount,
   validateLoginInputs,
+  validateSignUpInputs,
 } from '../services/authService';
 import { DHubLogo } from './DHubLogo';
 import { FooterCopyright } from './FooterCopyright';
@@ -27,13 +31,22 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginScreenProps {
   onBackToWelcome: () => void;
-  onAuthSuccess?: (user: User) => void | Promise<void>;
+  onAuthSuccess?: (
+    user: User,
+    meta?: { verificationEmailSent?: boolean; newlyRegistered?: boolean }
+  ) => void | Promise<void>;
   externalError?: string | null;
   withBackdrop?: boolean;
 }
 
-type AuthScreenMode = 'signin' | 'forgot_password';
-type SigningProvider = 'password' | 'google' | 'github' | 'linkedin' | null;
+type AuthScreenMode = 'signin' | 'signup' | 'forgot_password';
+type SigningProvider =
+  | 'password'
+  | 'signup'
+  | 'google'
+  | 'github'
+  | 'linkedin'
+  | null;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onBackToWelcome,
@@ -44,7 +57,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [mode, setMode] = useState<AuthScreenMode>('signin');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [signUpEmail, setSignUpEmail] = useState('');
+  const [signUpPassword, setSignUpPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showSignUpPassword, setShowSignUpPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState<boolean>(() =>
     loadRememberMePreference()
   );
@@ -52,6 +71,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [fieldErrors, setFieldErrors] = useState<{
     identifier?: string;
     password?: string;
+    fullName?: string;
+    signUpEmail?: string;
+    signUpPassword?: string;
+    confirmPassword?: string;
   }>({});
   const [authError, setAuthError] = useState<string | null>(null);
   const [resetSuccessMessage, setResetSuccessMessage] = useState<string | null>(
@@ -65,6 +88,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const isBusy = signingInProvider !== null || sendingReset;
 
   const displayedError = authError || externalError;
+
+  const switchMode = (nextMode: AuthScreenMode) => {
+    setMode(nextMode);
+    setAuthError(null);
+    setResetSuccessMessage(null);
+    setFieldErrors({});
+  };
 
   const handleRememberMeChange = (checked: boolean) => {
     setRememberMe(checked);
@@ -98,7 +128,57 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       setAuthError(
         err instanceof Error
           ? err.message
-          : 'Unable to sign in. Please check your credentials and try again.'
+          : 'Unable to log in. Please check your credentials and try again.'
+      );
+    } finally {
+      setSigningInProvider(null);
+    }
+  };
+
+  const handleEmailSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setResetSuccessMessage(null);
+
+    const validation = validateSignUpInputs(
+      fullName,
+      signUpEmail,
+      signUpPassword,
+      confirmPassword
+    );
+    if (
+      validation.fullNameError ||
+      validation.emailError ||
+      validation.passwordError ||
+      validation.confirmPasswordError
+    ) {
+      setFieldErrors({
+        fullName: validation.fullNameError,
+        signUpEmail: validation.emailError,
+        signUpPassword: validation.passwordError,
+        confirmPassword: validation.confirmPasswordError,
+      });
+      return;
+    }
+
+    setFieldErrors({});
+    setSigningInProvider('signup');
+    try {
+      const result = await signUpWithEmailAndPasswordAccount({
+        fullName,
+        email: signUpEmail,
+        password: signUpPassword,
+        rememberMe,
+      });
+      await onAuthSuccess?.(result.user, {
+        verificationEmailSent: result.verificationEmailSent,
+        newlyRegistered: true,
+      });
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to create your account right now. Please try again.'
       );
     } finally {
       setSigningInProvider(null);
@@ -145,7 +225,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const trimmed = identifier.trim();
     if (!trimmed) {
       setFieldErrors({
-        identifier: 'Enter your User ID or account email address.',
+        identifier: 'Enter your registered email address or User ID.',
       });
       return;
     }
@@ -164,6 +244,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       setSendingReset(false);
     }
   };
+
+  const headerTitle =
+    mode === 'signup'
+      ? 'Create a D Hub Studios Account'
+      : mode === 'forgot_password'
+        ? 'Reset your password'
+        : 'Sign in to D Hub Studios';
+
+  const headerSubtitle =
+    mode === 'signup'
+      ? 'Create your account with email verification to plan, build, and track your projects.'
+      : mode === 'forgot_password'
+        ? 'Enter your registered email address or User ID to receive a Firebase password reset link.'
+        : 'Plan. Build. Innovate. Sign in with Google, Email, or social providers to open your workspace.';
 
   return (
     <div className="min-h-[100dvh] w-full flex flex-col relative overflow-x-clip text-slate-900">
@@ -196,20 +290,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <DHubLogo size="lg" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {mode === 'signin'
-                ? 'Sign in to D Hub Studios'
-                : 'Reset your password'}
+              {headerTitle}
             </h1>
-            {mode === 'signin' && (
+            {mode !== 'forgot_password' && (
               <p className="mt-1 text-xs italic font-medium text-slate-500">
                 A Nexora Labs Creation
               </p>
             )}
-            <p className="mt-1.5 text-sm text-slate-600">
-              {mode === 'signin'
-                ? 'Plan. Build. Innovate. Sign in with Firebase Authentication to open your workspace.'
-                : 'Enter your User ID or registered email address to receive a Firebase reset link.'}
-            </p>
+            <p className="mt-1.5 text-sm text-slate-600">{headerSubtitle}</p>
           </div>
 
           {displayedError && (
@@ -244,31 +332,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     htmlFor="dhub-login-id"
                     className="block text-xs font-semibold text-slate-700 mb-1.5"
                   >
-                    User ID or Email
+                    Email Address
                   </label>
-                  <input
-                    id="dhub-login-id"
-                    type="text"
-                    name="identifier"
-                    autoComplete="username"
-                    disabled={isBusy}
-                    value={identifier}
-                    onChange={(e) => {
-                      setIdentifier(e.target.value);
-                      if (fieldErrors.identifier) {
-                        setFieldErrors((prev) => ({
-                          ...prev,
-                          identifier: undefined,
-                        }));
-                      }
-                    }}
-                    placeholder="Enter User ID or email"
-                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-white/95 border rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all ${
-                      fieldErrors.identifier
-                        ? 'border-red-400'
-                        : 'border-slate-300/90'
-                    }`}
-                  />
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="dhub-login-id"
+                      type="text"
+                      inputMode="email"
+                      name="identifier"
+                      autoComplete="username"
+                      disabled={isBusy}
+                      value={identifier}
+                      onChange={(e) => {
+                        setIdentifier(e.target.value);
+                        if (fieldErrors.identifier) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            identifier: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="name@example.com or User ID"
+                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white/95 border rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all ${
+                        fieldErrors.identifier
+                          ? 'border-red-400'
+                          : 'border-slate-300/90'
+                      }`}
+                    />
+                  </div>
                   {fieldErrors.identifier && (
                     <p className="mt-1.5 text-xs text-red-600">
                       {fieldErrors.identifier}
@@ -344,12 +436,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() => {
-                      setMode('forgot_password');
-                      setAuthError(null);
-                      setResetSuccessMessage(null);
-                      setFieldErrors({});
-                    }}
+                    onClick={() => switchMode('forgot_password')}
                     className="min-h-[38px] px-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer disabled:opacity-50"
                   >
                     Forgot Password?
@@ -364,13 +451,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   {signingInProvider === 'password' ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Signing in...</span>
+                      <span>Logging in...</span>
                     </>
                   ) : (
-                    <span>Sign In</span>
+                    <span>Login</span>
                   )}
                 </button>
               </form>
+
+              <div className="mt-4 text-center">
+                <p className="text-xs sm:text-sm text-slate-600">
+                  New to D Hub Studios?{' '}
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => switchMode('signup')}
+                    className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer disabled:opacity-50"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Create a New Account</span>
+                  </button>
+                </p>
+              </div>
 
               {/* OR Divider */}
               <div className="relative my-5 flex items-center">
@@ -485,6 +587,293 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </button>
               </div>
             </>
+          ) : mode === 'signup' ? (
+            <>
+              <form
+                onSubmit={handleEmailSignUp}
+                noValidate
+                className="space-y-3.5"
+              >
+                <div>
+                  <label
+                    htmlFor="dhub-signup-name"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="dhub-signup-name"
+                      type="text"
+                      name="fullName"
+                      autoComplete="name"
+                      maxLength={80}
+                      disabled={isBusy}
+                      value={fullName}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        if (fieldErrors.fullName) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            fullName: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="Enter your full name"
+                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white/95 border rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all ${
+                        fieldErrors.fullName
+                          ? 'border-red-400'
+                          : 'border-slate-300/90'
+                      }`}
+                    />
+                  </div>
+                  {fieldErrors.fullName && (
+                    <p className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.fullName}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="dhub-signup-email"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="dhub-signup-email"
+                      type="email"
+                      name="email"
+                      autoComplete="email"
+                      maxLength={160}
+                      disabled={isBusy}
+                      value={signUpEmail}
+                      onChange={(e) => {
+                        setSignUpEmail(e.target.value);
+                        if (fieldErrors.signUpEmail) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            signUpEmail: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="name@example.com"
+                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white/95 border rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all ${
+                        fieldErrors.signUpEmail
+                          ? 'border-red-400'
+                          : 'border-slate-300/90'
+                      }`}
+                    />
+                  </div>
+                  {fieldErrors.signUpEmail && (
+                    <p className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.signUpEmail}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="dhub-signup-password"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="dhub-signup-password"
+                      type={showSignUpPassword ? 'text' : 'password'}
+                      name="new-password"
+                      autoComplete="new-password"
+                      disabled={isBusy}
+                      value={signUpPassword}
+                      onChange={(e) => {
+                        setSignUpPassword(e.target.value);
+                        if (fieldErrors.signUpPassword) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            signUpPassword: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="At least 6 characters"
+                      className={`w-full min-h-[44px] pl-3.5 pr-11 py-2.5 text-base sm:text-sm bg-white/95 border rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all ${
+                        fieldErrors.signUpPassword
+                          ? 'border-red-400'
+                          : 'border-slate-300/90'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSignUpPassword((prev) => !prev)}
+                      aria-label={
+                        showSignUpPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                    >
+                      {showSignUpPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {fieldErrors.signUpPassword && (
+                    <p className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.signUpPassword}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="dhub-signup-confirm-password"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="dhub-signup-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      name="confirm-password"
+                      autoComplete="new-password"
+                      disabled={isBusy}
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (fieldErrors.confirmPassword) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            confirmPassword: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="Re-enter your password"
+                      className={`w-full min-h-[44px] pl-3.5 pr-11 py-2.5 text-base sm:text-sm bg-white/95 border rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all ${
+                        fieldErrors.confirmPassword
+                          ? 'border-red-400'
+                          : 'border-slate-300/90'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={
+                        showConfirmPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {fieldErrors.confirmPassword && (
+                    <p className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.confirmPassword}
+                    </p>
+                  )}
+                </div>
+
+                <label className="inline-flex items-center gap-2 min-h-[36px] text-xs font-medium text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    disabled={isBusy}
+                    onChange={(e) => handleRememberMeChange(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer"
+                  />
+                  <span>Keep me signed in on this device</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 shadow-[0_8px_24px_rgba(79,70,229,0.28)] active:scale-[0.99] rounded-xl transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {signingInProvider === 'signup' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Creating account...</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" />
+                      <span>Create Account</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              <div className="mt-4 text-center">
+                <p className="text-xs sm:text-sm text-slate-600">
+                  Already have an account?{' '}
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => switchMode('signin')}
+                    className="font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer disabled:opacity-50"
+                  >
+                    Login with Email
+                  </button>
+                </p>
+              </div>
+
+              <div className="relative my-4 flex items-center">
+                <div className="flex-1 border-t border-slate-200/90" />
+                <span className="px-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  OR
+                </span>
+                <div className="flex-1 border-t border-slate-200/90" />
+              </div>
+
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleSocialSignIn('google')}
+                className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300/90 hover:bg-slate-50 shadow-[0_1px_2px_rgba(15,23,42,0.04)] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {signingInProvider === 'google' ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                    <span>Connecting with Google...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg
+                      className="w-4 h-4 shrink-0"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                      />
+                    </svg>
+                    <span>Continue with Google</span>
+                  </>
+                )}
+              </button>
+            </>
           ) : (
             <form
               onSubmit={handlePasswordResetSubmit}
@@ -496,7 +885,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   htmlFor="dhub-reset-id"
                   className="block text-xs font-semibold text-slate-700 mb-1.5"
                 >
-                  User ID or Email Address
+                  Email Address or User ID
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -511,7 +900,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         setFieldErrors({});
                       }
                     }}
-                    placeholder="Enter User ID or email"
+                    placeholder="name@example.com or User ID"
                     className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white/95 border border-slate-300/90 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
                 </div>
@@ -540,16 +929,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <button
                 type="button"
                 disabled={sendingReset}
-                onClick={() => {
-                  setMode('signin');
-                  setAuthError(null);
-                  setResetSuccessMessage(null);
-                  setFieldErrors({});
-                }}
+                onClick={() => switchMode('signin')}
                 className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-100/80 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Sign In</span>
+                <span>Back to Login</span>
               </button>
             </form>
           )}
@@ -558,7 +942,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <div className="mt-5 pt-4 border-t border-slate-200/80 flex items-start gap-2 text-xs text-slate-500">
             <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
             <p>
-              Secured with Firebase Authentication. Use Forgot Password above to recover password-based account access.
+              Secured with Firebase Authentication. Passwords are never stored in Firestore.
             </p>
           </div>
         </div>

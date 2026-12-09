@@ -21,10 +21,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'D Hub',
-          short_name: 'DHUB',
+          name: 'D Hub Studios',
+          short_name: 'D Hub',
           description:
-            'D Hub – Personal Projects & Ideas Platform. Plan, build, and innovate across projects, ideas, timelines, and AI tools.',
+            'D Hub Studios — A Nexora Labs Creation. Plan. Build. Innovate. Track projects, ideas, timelines, and workflows.',
           theme_color: '#ffffff',
           background_color: '#f8fafc',
           display: 'standalone',
